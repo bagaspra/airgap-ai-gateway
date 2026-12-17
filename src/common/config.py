@@ -172,6 +172,7 @@ class AppSettings(BaseSettings):
 
     gateway_host: str = "127.0.0.1"
     gateway_port: int = Field(default=8000, ge=1024, le=65535)
+    gateway_api_keys_path: str = ""
     gateway_max_queue: int = Field(default=8, ge=1)
     gateway_rate_limit_rpm: int = Field(default=30, ge=1)
     gateway_upstream_timeout_sec: float = Field(default=120.0, gt=0)

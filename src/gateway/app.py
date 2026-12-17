@@ -5,10 +5,14 @@ Provides OpenAI-compatible `/v1/chat/completions` (JSON + SSE pass-through),
 by loopback `llama-server` instances (`:8081` chat, `:8082` embeddings), with
 SHA-256 Bearer authentication, bounded queue (`429`), per-key token-bucket rate
 limiting (`429`), and prompt-free JSONL audit logging.
+
+Security surface invariant: `GET /health` is the ONLY unauthenticated public route.
+Default CDN-backed Swagger/Redoc endpoints are disabled (`0% external CDN`).
 """
 
 from __future__ import annotations
 
+import codecs
 import json
 import time
 from collections.abc import AsyncIterator
@@ -38,11 +42,11 @@ def _extract_usage(
     payload: dict[str, Any],
 ) -> tuple[int | None, int | None, float | None, float | None]:
     usage = payload.get("usage") or {}
-    prompt_tokens = usage.get("prompt_tokens")
-    completion_tokens = usage.get("completion_tokens")
+    prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+    completion_tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
     timings = payload.get("timings") or {}
-    predicted_per_second = timings.get("predicted_per_second")
-    prompt_per_second = timings.get("prompt_per_second")
+    predicted_per_second = timings.get("predicted_per_second") if isinstance(timings, dict) else None
+    prompt_per_second = timings.get("prompt_per_second") if isinstance(timings, dict) else None
     return prompt_tokens, completion_tokens, predicted_per_second, prompt_per_second
 
 
@@ -59,7 +63,13 @@ def create_app(
     cfg = settings or load_app_settings()
     root = get_project_root()
     targets = UpstreamTargets.from_settings(cfg)
-    resolved_keys_path = api_keys_path or (root / "config" / "api_keys.yaml")
+    if api_keys_path is not None:
+        resolved_keys_path = api_keys_path
+    elif cfg.gateway_api_keys_path.strip():
+        resolved_keys_path = Path(cfg.gateway_api_keys_path.strip())
+    else:
+        resolved_keys_path = root / "config" / "api_keys.yaml"
+
     resolved_audit_path = audit_log_path or (root / "logs" / "gateway_audit.jsonl")
     resolved_pid_dir = pid_dir or (root / "var" / "run")
 
@@ -78,6 +88,9 @@ def create_app(
         title="Tata Private AI Server Gateway",
         version="0.1.0",
         lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
     )
     app.state.settings = cfg
     app.state.targets = targets
@@ -91,24 +104,9 @@ def create_app(
     )
     app.state.rate_limiter = TokenBucketLimiter(requests_per_minute=cfg.gateway_rate_limit_rpm)
 
-    @app.middleware("http")
-    async def audit_unauthorized_requests(request: Request, call_next: Any) -> Response:
-        start = time.perf_counter()
-        response = await call_next(request)
-        if response.status_code == 401 and request.url.path != "/health":
-            elapsed_ms = (time.perf_counter() - start) * 1000.0
-            record_gateway_audit(
-                app.state.audit_log_path,
-                app_name="anonymous",
-                endpoint=request.url.path,
-                method=request.method,
-                status_code=401,
-                latency_ms=elapsed_ms,
-                error="unauthorized",
-            )
-        return response
-
-    def _enforce_rate_limit(app_name: str, endpoint: str, method: str, start: float) -> Response | None:
+    def _enforce_rate_limit(
+        app_name: str, endpoint: str, method: str, start: float
+    ) -> Response | None:
         limiter: TokenBucketLimiter = app.state.rate_limiter
         try:
             limiter.consume(app_name)
@@ -129,9 +127,72 @@ def create_app(
                 content={"error": {"message": "Rate limit exceeded for application key."}},
             )
 
+    async def _read_json_object(
+        request: Request,
+        *,
+        app_name: str,
+        endpoint: str,
+        start: float,
+    ) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+        try:
+            parsed = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint=endpoint,
+                method=request.method,
+                status_code=400,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error="invalid_json",
+            )
+            return None, JSONResponse(
+                status_code=400,
+                content={
+                    "error": {
+                        "message": "Request body must be valid JSON.",
+                        "type": "invalid_request_error",
+                    }
+                },
+            )
+        if not isinstance(parsed, dict):
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint=endpoint,
+                method=request.method,
+                status_code=400,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error="json_not_object",
+            )
+            return None, JSONResponse(
+                status_code=400,
+                content={
+                    "error": {
+                        "message": "Request body must be a JSON object.",
+                        "type": "invalid_request_error",
+                    }
+                },
+            )
+        return parsed, None
+
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "private-ai-gateway"}
+
+    @app.get("/openapi.json", include_in_schema=False)
+    async def get_openapi_schema(app_name: str = Depends(authenticate_request)) -> dict[str, Any]:
+        start = time.perf_counter()
+        schema = app.openapi()
+        record_gateway_audit(
+            app.state.audit_log_path,
+            app_name=app_name,
+            endpoint="/openapi.json",
+            method="GET",
+            status_code=200,
+            latency_ms=(time.perf_counter() - start) * 1000.0,
+        )
+        return schema
 
     @app.get("/v1/models")
     async def list_models(app_name: str = Depends(authenticate_request)) -> dict[str, Any]:
@@ -206,7 +267,7 @@ def create_app(
             )
             return JSONResponse(
                 status_code=502,
-                content={"error": {"message": f"Metrics upstream error: {exc}"}},
+                content={"error": {"message": "Upstream local metrics endpoint unavailable."}},
             )
         record_gateway_audit(
             app.state.audit_log_path,
@@ -231,7 +292,12 @@ def create_app(
         if rate_resp := _enforce_rate_limit(app_name, "/v1/embeddings", "POST", start):
             return rate_resp
 
-        body = await request.json()
+        body, err_resp = await _read_json_object(
+            request, app_name=app_name, endpoint="/v1/embeddings", start=start
+        )
+        if err_resp is not None or body is None:
+            return err_resp  # type: ignore[return-value]
+
         client: httpx.AsyncClient = request.app.state.http_client
         headers = {
             "Authorization": f"Bearer {targets.internal_api_key}",
@@ -256,14 +322,16 @@ def create_app(
             )
             return JSONResponse(
                 status_code=502,
-                content={"error": {"message": f"Embedding upstream error: {exc}"}},
+                content={"error": {"message": "Upstream local embedding service unavailable."}},
             )
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         prompt_tokens = None
         if upstream_resp.status_code == 200:
             try:
-                prompt_tokens, _, _, _ = _extract_usage(upstream_resp.json())
+                parsed_resp = upstream_resp.json()
+                if isinstance(parsed_resp, dict):
+                    prompt_tokens, _, _, _ = _extract_usage(parsed_resp)
             except ValueError:
                 pass
         record_gateway_audit(
@@ -290,9 +358,35 @@ def create_app(
         if rate_resp := _enforce_rate_limit(app_name, "/v1/chat/completions", "POST", start):
             return rate_resp
 
-        body = await request.json()
-        if "max_tokens" not in body or body["max_tokens"] is None:
+        body, err_resp = await _read_json_object(
+            request, app_name=app_name, endpoint="/v1/chat/completions", start=start
+        )
+        if err_resp is not None or body is None:
+            return err_resp  # type: ignore[return-value]
+
+        raw_max_tokens = body.get("max_tokens")
+        if raw_max_tokens is None:
             body["max_tokens"] = cfg.gateway_default_max_tokens
+        elif isinstance(raw_max_tokens, bool) or not isinstance(raw_max_tokens, int) or raw_max_tokens < 1:
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint="/v1/chat/completions",
+                method="POST",
+                status_code=400,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error="invalid_max_tokens",
+            )
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": {
+                        "message": "'max_tokens' must be a positive integer.",
+                        "type": "invalid_request_error",
+                    }
+                },
+            )
+
         is_stream = bool(body.get("stream", False))
 
         client: httpx.AsyncClient = request.app.state.http_client
@@ -335,7 +429,7 @@ def create_app(
                 )
                 return JSONResponse(
                     status_code=502,
-                    content={"error": {"message": f"Chat upstream error: {exc}"}},
+                    content={"error": {"message": "Upstream local chat inference service unavailable."}},
                 )
 
             elapsed_ms = (time.perf_counter() - start) * 1000.0
@@ -343,9 +437,11 @@ def create_app(
             pred_tps = prompt_tps = None
             if upstream_resp.status_code == 200:
                 try:
-                    prompt_tokens, completion_tokens, pred_tps, prompt_tps = _extract_usage(
-                        upstream_resp.json()
-                    )
+                    parsed_resp = upstream_resp.json()
+                    if isinstance(parsed_resp, dict):
+                        prompt_tokens, completion_tokens, pred_tps, prompt_tps = _extract_usage(
+                            parsed_resp
+                        )
                 except ValueError:
                     pass
 
@@ -403,7 +499,7 @@ def create_app(
             )
             return JSONResponse(
                 status_code=502,
-                content={"error": {"message": f"Chat stream upstream error: {exc}"}},
+                content={"error": {"message": "Upstream local chat inference service unavailable."}},
             )
 
         if upstream_resp.status_code != 200:
@@ -432,32 +528,51 @@ def create_app(
             pred_tps: float | None = None
             prompt_tps: float | None = None
             ttft_ms: float | None = None
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="ignore")
+            sse_line_buf = ""
+
+            def _inspect_sse_line(raw_line: str) -> None:
+                nonlocal prompt_tokens, completion_tokens, pred_tps, prompt_tps, ttft_ms
+                line = raw_line.rstrip("\r")
+                if not line.startswith("data: ") or line == "data: [DONE]":
+                    return
+                try:
+                    parsed = json.loads(line[6:])
+                except ValueError:
+                    return
+                if not isinstance(parsed, dict):
+                    return
+                choices = parsed.get("choices") or []
+                if ttft_ms is None and isinstance(choices, list) and choices:
+                    first_choice = choices[0] if isinstance(choices[0], dict) else {}
+                    delta = first_choice.get("delta") or {}
+                    if isinstance(delta, dict) and (
+                        delta.get("content") or delta.get("reasoning_content")
+                    ):
+                        ttft_ms = (time.perf_counter() - start) * 1000.0
+                p_tok, c_tok, tps, ptps = _extract_usage(parsed)
+                if p_tok is not None:
+                    prompt_tokens = p_tok
+                if c_tok is not None:
+                    completion_tokens = c_tok
+                if tps is not None:
+                    pred_tps = tps
+                if ptps is not None:
+                    prompt_tps = ptps
+
             try:
                 async for chunk in upstream_resp.aiter_bytes():
                     if chunk:
-                        for raw_line in chunk.decode("utf-8", errors="ignore").splitlines():
-                            if raw_line.startswith("data: ") and raw_line != "data: [DONE]":
-                                try:
-                                    parsed = json.loads(raw_line[6:])
-                                    choices = parsed.get("choices") or []
-                                    if ttft_ms is None and choices:
-                                        delta = choices[0].get("delta") or {}
-                                        if delta.get("content") or delta.get("reasoning_content"):
-                                            ttft_ms = (time.perf_counter() - start) * 1000.0
-                                    p_tok, c_tok, tps, ptps = _extract_usage(parsed)
-                                    if p_tok is not None:
-                                        prompt_tokens = p_tok
-                                    if c_tok is not None:
-                                        completion_tokens = c_tok
-                                    if tps is not None:
-                                        pred_tps = tps
-                                    if ptps is not None:
-                                        prompt_tps = ptps
-                                except ValueError:
-                                    pass
+                        sse_line_buf += decoder.decode(chunk, final=False)
+                        while "\n" in sse_line_buf:
+                            complete_line, sse_line_buf = sse_line_buf.split("\n", 1)
+                            _inspect_sse_line(complete_line)
                         if ttft_ms is None and b"data: " in chunk and b"[DONE]" not in chunk:
                             ttft_ms = (time.perf_counter() - start) * 1000.0
                         yield chunk
+                sse_line_buf += decoder.decode(b"", final=True)
+                if sse_line_buf.strip():
+                    _inspect_sse_line(sse_line_buf)
             finally:
                 await stream_ctx.__aexit__(None, None, None)
                 await gate_ctx.__aexit__(None, None, None)

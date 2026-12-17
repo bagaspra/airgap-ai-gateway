@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import httpx
 
 import manage
 from scripts import new_key
+from src.common.auth import register_or_rotate_key
 from src.common.config import get_project_root, load_app_settings, load_assets_config
 
 
@@ -18,19 +18,13 @@ def test_gateway_live_contract_with_real_llama_servers(tmp_path: Path) -> None:
     settings = load_app_settings()
     assets = load_assets_config()
 
-    # Back up api_keys.yaml so we can register a temporary test key safely and restore afterwards
-    api_keys_file = root / "config" / "api_keys.yaml"
-    backup_keys = tmp_path / "api_keys.yaml.bak"
-    shutil.copy2(api_keys_file, backup_keys)
+    # Use an isolated temporary api_keys.yaml via GATEWAY_API_KEYS_PATH so tracked config is untouched
+    temp_keys_file = tmp_path / "api_keys.yaml"
+    test_key, _, _ = register_or_rotate_key(temp_keys_file, "e2e_tester")
+    assert new_key.main(["--list", "--config", str(temp_keys_file)]) == 0
 
-    manage.stop_all_services(root=root)
+    manage.stop_all_services(root=root, settings=settings)
     try:
-        from src.common.auth import register_or_rotate_key
-
-        test_key, _, _ = register_or_rotate_key(api_keys_file, "e2e_tester")
-        # Also ensure new_key CLI works cleanly
-        assert new_key.main(["--list", "--config", str(api_keys_file)]) == 0
-
         specs = manage.start_services(
             settings,
             assets,
@@ -38,6 +32,7 @@ def test_gateway_live_contract_with_real_llama_servers(tmp_path: Path) -> None:
             variant="vulkan",
             inference_only=False,
             health_timeout=90.0,
+            env={"GATEWAY_API_KEYS_PATH": str(temp_keys_file)},
         )
         assert "gateway" in {s.name for s in specs}
 
@@ -45,13 +40,14 @@ def test_gateway_live_contract_with_real_llama_servers(tmp_path: Path) -> None:
         auth_headers = {"Authorization": f"Bearer {test_key}"}
 
         with httpx.Client(timeout=60.0, trust_env=False) as client:
-            # 1. 401 without key
+            # 1. 401 without key (and /openapi.json also protected with 401)
             r_unauth = client.post(
                 f"{base}/v1/chat/completions",
                 json={"messages": [{"role": "user", "content": "Halo"}]},
             )
             assert r_unauth.status_code == 401
             assert r_unauth.headers.get("WWW-Authenticate") == "Bearer"
+            assert client.get(f"{base}/openapi.json").status_code == 401
 
             # 2. Non-streaming completion
             r_chat = client.post(
@@ -102,11 +98,16 @@ def test_gateway_live_contract_with_real_llama_servers(tmp_path: Path) -> None:
         # 6. Verify audit log recorded entries without prompt text
         audit_path = root / "logs" / "gateway_audit.jsonl"
         assert audit_path.is_file()
-        audit_tail = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()[-5:]]
-        assert any(row["app"] == "e2e_tester" and row["endpoint"] == "/v1/embeddings" for row in audit_tail)
+        audit_tail = [
+            json.loads(line)
+            for line in audit_path.read_text(encoding="utf-8").splitlines()[-6:]
+        ]
+        assert any(
+            row["app"] == "e2e_tester" and row["endpoint"] == "/v1/embeddings"
+            for row in audit_tail
+        )
         audit_raw = audit_path.read_text(encoding="utf-8")
         assert "Target layanan air minum perpipaan" not in audit_raw
         assert test_key not in audit_raw
     finally:
-        manage.stop_all_services(root=root)
-        shutil.copy2(backup_keys, api_keys_file)
+        manage.stop_all_services(root=root, settings=settings)

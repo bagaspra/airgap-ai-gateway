@@ -195,9 +195,15 @@ def resolve_llama_executable(
     )
 
 
-def build_offline_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+def build_offline_env(
+    base_env: dict[str, str] | None = None,
+    *,
+    extra_env: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Return process environment with offline HuggingFace/Transformers guards enforced."""
     env = dict(base_env if base_env is not None else os.environ)
+    if extra_env:
+        env.update(extra_env)
     env["HF_HUB_OFFLINE"] = "1"
     env["TRANSFORMERS_OFFLINE"] = "1"
     return env
@@ -382,7 +388,7 @@ def spawn_service(
 
     popen_kwargs: dict[str, object] = {
         "cwd": str(spec.cwd),
-        "env": build_offline_env(env),
+        "env": build_offline_env(extra_env=env),
         "stdout": stdout_log,
         "stderr": stderr_log,
     }
@@ -515,6 +521,7 @@ def start_services(
     variant: str = "vulkan",
     inference_only: bool = False,
     health_timeout: float = 90.0,
+    env: dict[str, str] | None = None,
 ) -> list[ServiceSpec]:
     """Start all configured services in dependency order with preflight & scoped rollback."""
     specs = build_service_specs(
@@ -527,7 +534,7 @@ def start_services(
     try:
         for spec in specs:
             print(f"[manage] Starting {spec.name} on {spec.host}:{spec.port}...", flush=True)
-            proc = spawn_service(spec, root=root)
+            proc = spawn_service(spec, root=root, env=env)
             spawned_this_run.append((spec, proc.pid))
             wait_for_health(spec, proc=proc, timeout_sec=health_timeout)
             print(f"[manage] READY {spec.name} (pid={proc.pid})", flush=True)

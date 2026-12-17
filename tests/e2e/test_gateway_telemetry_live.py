@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,13 +20,11 @@ def test_gateway_telemetry_reports_real_llama_server_rss_ttft_and_timings(
     settings = load_app_settings()
     assets = load_assets_config()
 
-    api_keys_file = root / "config" / "api_keys.yaml"
-    backup_keys = tmp_path / "api_keys.yaml.bak"
-    shutil.copy2(api_keys_file, backup_keys)
+    temp_keys_file = tmp_path / "api_keys.yaml"
+    test_key, _, _ = register_or_rotate_key(temp_keys_file, "e2e_telemetry")
 
-    manage.stop_all_services(root=root)
+    manage.stop_all_services(root=root, settings=settings)
     try:
-        test_key, _, _ = register_or_rotate_key(api_keys_file, "e2e_telemetry")
         manage.start_services(
             settings,
             assets,
@@ -35,6 +32,7 @@ def test_gateway_telemetry_reports_real_llama_server_rss_ttft_and_timings(
             variant="vulkan",
             inference_only=False,
             health_timeout=90.0,
+            env={"GATEWAY_API_KEYS_PATH": str(temp_keys_file)},
         )
 
         expected_chat_pid = manage.read_pid("llama_chat", root=root)
@@ -111,5 +109,4 @@ def test_gateway_telemetry_reports_real_llama_server_rss_ttft_and_timings(
         }
         report_path.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
     finally:
-        manage.stop_all_services(root=root)
-        shutil.copy2(backup_keys, api_keys_file)
+        manage.stop_all_services(root=root, settings=settings)
