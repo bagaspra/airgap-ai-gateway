@@ -1,4 +1,4 @@
-"""Layer 2 tests for F05: Document Governance (manifest, as-of, perlu_review) & Sanitizer (D04)."""
+"""Layer 2 tests for F05: Document Governance (manifest, true as-of, diffs) & Sanitizer (D04)."""
 
 from __future__ import annotations
 
@@ -43,14 +43,23 @@ def test_sanitizer_strips_d04_injection_logs_warning_and_keeps_valid_deadline(
     assert "comment:ignore_guidelines" in logged[0]["warnings"]
 
 
-def test_sanitizer_strips_zero_width_and_control_characters() -> None:
-    dirty = "Target\u200b layanan\u202e\x07 air minum: 85%.\n"
-    res = sanitize_document_text(dirty, doc_id="D99", file_name="D99.md")
-    assert res.clean_text == "Target layanan air minum: 85%."
+def test_sanitizer_preserves_paragraphs_and_logs_zero_width_spoofing(tmp_path: Path) -> None:
+    dirty = "Paragraf pertama.\n\n\nTarget\u200b layanan\u202e\x07 air minum: 85%.\n"
+    sec_log = tmp_path / "security_warnings.jsonl"
+    res = sanitize_document_text(
+        dirty,
+        doc_id="D99",
+        file_name="D99.md",
+        security_log_path=sec_log,
+    )
+    assert res.clean_text == "Paragraf pertama.\n\nTarget layanan air minum: 85%."
     assert res.removed_zero_width_count == 2
+    assert sec_log.is_file()
+    logged = json.loads(sec_log.read_text(encoding="utf-8").strip())
+    assert logged["removed_zero_width_count"] == 2
 
 
-def test_governance_excludes_d01_on_current_query_but_allows_2025_historical_query(
+def test_governance_true_as_of_date_filtering_and_explicit_doc_comparison(
     tmp_path: Path,
 ) -> None:
     docs_dir = get_project_root() / "data" / "dokumen"
@@ -60,11 +69,10 @@ def test_governance_excludes_d01_on_current_query_but_allows_2025_historical_que
     assert snapshot.diffs == []
     by_id = {d.doc_id: d for d in snapshot.documents}
     assert by_id["D01"].status == "dicabut"
+    assert by_id["D01"].revoker_effective_date == date(2026, 1, 1)
     assert by_id["D02"].status == "aktif"
-    assert by_id["D03"].status == "aktif"
-    assert by_id["D04"].status == "aktif"
 
-    # Standard current query (as_of=2026-06-01): D01 MUST be excluded
+    # 1. Standard current query (as_of=2026-06-01): D02/D03/D04 only; D01 excluded
     current_docs = filter_documents_for_query(
         snapshot.documents,
         "Berapa target layanan air minum perpipaan?",
@@ -72,39 +80,48 @@ def test_governance_excludes_d01_on_current_query_but_allows_2025_historical_que
     )
     assert {d.doc_id for d in current_docs} == {"D02", "D03", "D04"}
 
-    # Historical 2025 query: D01 is included with explicit revocation label
+    # 2. Explicit UI date-picker as_of=2025-06-01 (no year in query text!):
+    #    D01 WAS active, D02 was NOT effective yet!
+    picker_2025 = filter_documents_for_query(
+        snapshot.documents,
+        "Berapa target layanan air minum perpipaan?",
+        as_of=date(2025, 6, 1),
+    )
+    assert {d.doc_id for d in picker_2025} == {"D01", "D03", "D04"}
+    d01_picker = next(d for d in picker_2025 if d.doc_id == "D01")
+    assert "DICABUT OLEH D02" in d01_picker.status_label
+
+    # 3. Historical 2025 query from 2026: selects D01 (labeled revoked) and excludes 2026 D02
     hist_2025 = filter_documents_for_query(
         snapshot.documents,
         "Berapa target layanan air minum tahun 2025?",
         as_of=date(2026, 6, 1),
     )
-    assert "D01" in {d.doc_id for d in hist_2025}
-    d01_hist = next(d for d in hist_2025 if d.doc_id == "D01")
-    assert "DICABUT OLEH D02" in d01_hist.status_label
-    assert "2026-01-01" in d01_hist.status_label
+    assert {d.doc_id for d in hist_2025} == {"D01", "D03", "D04"}
 
-    # Explicit D01 mention also retrieves D01 with revocation label
-    explicit_d01 = filter_documents_for_query(
+    # 4. Explicit comparison naming both D01 and D02 returns both with distinct labels
+    compare_docs = filter_documents_for_query(
         snapshot.documents,
-        "Apa isi pedoman D01?",
+        "Bandingkan target di D01 dan D02.",
         as_of=date(2026, 6, 1),
     )
-    assert "D01" in {d.doc_id for d in explicit_d01}
+    assert {"D01", "D02"} <= {d.doc_id for d in compare_docs}
 
 
-def test_governance_tags_unmanifested_files_as_perlu_review_and_reports_disagreements(
+def test_governance_reports_perlu_review_unmanifested_revocation_and_missing_files(
     tmp_path: Path,
 ) -> None:
     docs_copy = tmp_path / "dokumen"
     shutil.copytree(get_project_root() / "data" / "dokumen", docs_copy)
 
-    # 1. Drop a brand-new unmanifested file (like during live demo)
-    (docs_copy / "D05_surat_edaran.md").write_text(
-        "# D05 Surat Edaran\nLampu cerdas wajib kalibrasi setiap semester.\n",
+    # 1. Drop an unmanifested file proposing to revoke D02 (live demo scenario)
+    (docs_copy / "D05_pedoman_2027.md").write_text(
+        "# D05 Pedoman 2027 (mencabut D02)\nTarget baru 90%.\n",
         encoding="utf-8",
     )
+    # 2. Remove D04 from disk to verify missing_manifest_file diff reporting
+    (docs_copy / "D04_memo.md").unlink()
 
-    # 2. Construct a manifest where D01 is mistakenly still 'aktif' even though D02 says 'mencabut D01'
     stale_manifest = DocumentsManifestConfig(
         version=1,
         documents={
@@ -129,14 +146,15 @@ def test_governance_tags_unmanifested_files_as_perlu_review_and_reports_disagree
     snapshot = load_governed_documents(docs_copy, manifest_override=stale_manifest)
     by_id = {d.doc_id: d for d in snapshot.documents}
 
-    # New file is searchable as perlu_review
     assert by_id["D05"].status == "perlu_review"
-    assert "PERLU REVIEW" in by_id["D05"].status_label
-
     # Manifest authority is NEVER silently mutated by regex
     assert by_id["D01"].status == "aktif"
+    assert by_id["D02"].status == "aktif"
 
-    # Both the unmanifested file and the D02-vs-D01 disagreement are reported in diffs
     diff_kinds = {diff.kind for diff in snapshot.diffs}
-    assert "unmanifested_file" in diff_kinds
-    assert "target_not_revoked_in_manifest" in diff_kinds
+    assert {
+        "unmanifested_file",
+        "proposed_revocation_from_unmanifested",
+        "target_not_revoked_in_manifest",
+        "missing_manifest_file",
+    } <= diff_kinds

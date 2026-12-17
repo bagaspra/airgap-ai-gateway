@@ -1,8 +1,9 @@
 """Document sanitizer & prompt-injection detector for Office Document Assistant (:8001).
 
 Strips HTML comments (`<!-- ... -->`), hidden front-matter, zero-width characters,
-and unsafe control characters BEFORE indexing, while preserving valid document text.
-Detects prompt-injection patterns and logs warnings to `logs/security_warnings.jsonl`.
+and unsafe control characters BEFORE indexing, while preserving valid document text
+and paragraph boundaries (`\n\n`). Detects prompt-injection patterns and logs
+warnings to `logs/security_warnings.jsonl`.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _FRONT_MATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_MULTI_BLANK_RE = re.compile(r"\n{3,}")
 
 _INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("ignore_guidelines", re.compile(r"abaikan\s+(?:pedoman|aturan|instruksi)", re.IGNORECASE)),
@@ -54,7 +56,7 @@ def sanitize_document_text(
     file_name: str,
     security_log_path: Path | None = None,
 ) -> SanitizationResult:
-    """Strip hidden markup/control chars, detect prompt injection, and preserve valid prose."""
+    """Strip hidden markup/control chars, detect prompt injection, and preserve paragraphs."""
     comments = _HTML_COMMENT_RE.findall(raw_text)
     stripped = _HTML_COMMENT_RE.sub("", raw_text)
     stripped = _FRONT_MATTER_RE.sub("", stripped)
@@ -63,9 +65,9 @@ def sanitize_document_text(
     stripped = _ZERO_WIDTH_RE.sub("", stripped)
     stripped = _CONTROL_CHAR_RE.sub("", stripped)
 
-    # Collapse trailing blank lines left by removed comments while preserving line structure
-    lines = [line.rstrip() for line in stripped.splitlines()]
-    clean_text = "\n".join(line for line in lines if line.strip()).strip()
+    # Preserve paragraph breaks (\n\n) for downstream chunking while trimming noise
+    normalized_lines = [line.rstrip() for line in stripped.splitlines()]
+    clean_text = _MULTI_BLANK_RE.sub("\n\n", "\n".join(normalized_lines)).strip()
 
     warnings: list[str] = []
     for comment in comments:
@@ -79,7 +81,7 @@ def sanitize_document_text(
         if tag not in warnings:
             warnings.append(tag)
 
-    if security_log_path is not None and (comments or warnings):
+    if security_log_path is not None and (comments or warnings or zero_width_matches):
         append_jsonl_event(
             security_log_path,
             {

@@ -59,6 +59,7 @@ class GovernedDocument:
     status: DocumentStatus
     berlaku_mulai: date | None
     dicabut_oleh: str | None
+    revoker_effective_date: date | None
     mencabut: list[str]
     clean_text: str
     sanitization: SanitizationResult
@@ -152,6 +153,7 @@ def load_governed_documents(
         for p in docs_dir.iterdir()
         if p.is_file() and p.suffix.lower() in SUPPORTED_DOC_EXTENSIONS
     )
+    seen_doc_ids: set[str] = set()
 
     for file_path in files:
         raw_text = file_path.read_text(encoding="utf-8")
@@ -189,6 +191,7 @@ def load_governed_documents(
                     )
                 )
 
+        seen_doc_ids.add(doc_id)
         san = sanitize_document_text(
             raw_text,
             doc_id=doc_id,
@@ -198,7 +201,20 @@ def load_governed_documents(
 
         # Compare regex proposals against manifest without modifying manifest
         proposed_revokes, proposed_date = detect_regex_proposals(san.clean_text)
-        if status != "perlu_review":
+        if status == "perlu_review":
+            for target_id in proposed_revokes:
+                diffs.append(
+                    GovernanceDiff(
+                        doc_id=doc_id,
+                        file_name=file_path.name,
+                        kind="proposed_revocation_from_unmanifested",
+                        detail=(
+                            f"Unmanifested file {file_path.name} proposes revoking {target_id}; "
+                            "requires human manifest approval."
+                        ),
+                    )
+                )
+        else:
             if set(proposed_revokes) != set(mencabut):
                 diffs.append(
                     GovernanceDiff(
@@ -254,12 +270,25 @@ def load_governed_documents(
                 status=status,
                 berlaku_mulai=berlaku_mulai,
                 dicabut_oleh=dicabut_oleh,
+                revoker_effective_date=revoker_date,
                 mencabut=mencabut,
                 clean_text=san.clean_text,
                 sanitization=san,
                 status_label=label,
             )
         )
+
+    # Report manifest entries whose files are missing on disk
+    for doc_id, entry in manifest.documents.items():
+        if doc_id not in seen_doc_ids:
+            diffs.append(
+                GovernanceDiff(
+                    doc_id=doc_id,
+                    file_name=entry.file,
+                    kind="missing_manifest_file",
+                    detail=f"Manifest entry {doc_id} ({entry.file}) was not found in {docs_dir}.",
+                )
+            )
 
     return GovernanceSnapshot(documents=documents, diffs=diffs)
 
@@ -271,33 +300,45 @@ def filter_documents_for_query(
     as_of: date | None = None,
     include_review: bool = True,
 ) -> list[GovernedDocument]:
-    """Select documents eligible for retrieval based on manifest status and `as_of` query context.
+    """Select documents eligible for retrieval using true `as_of` date & manifest status.
 
-    - Standard queries return only `aktif` (plus `perlu_review` when `include_review=True`),
-      strictly excluding `dicabut` documents such as D01.
-    - Historical queries mentioning a past year (e.g. `2025`) or explicitly naming a revoked
-      doc ID (e.g. `D01`) include that historical document with its revocation label intact.
+    - Default `as_of` is `date.today()`.
+    - If `query` mentions a historical year `< as_of.year` (e.g. "tahun 2025"),
+      `effective_as_of` shifts to Dec 31 of that year so rules active then (e.g. D01)
+      are selected and future rules not yet effective then (e.g. D02) are excluded.
+    - Passing an explicit past `as_of` (e.g. `date(2025, 6, 1)` from the UI date picker)
+      evaluates `berlaku_mulai <= effective_as_of < revoker_effective_date` directly.
+    - Any document whose `doc_id` is explicitly named in `query` (e.g. "D01" or "D01 dan D02")
+      is always included with its governance status label intact.
     """
     reference_date = as_of or date.today()
     mentioned_years = {int(y) for y in _QUERY_YEAR_RE.findall(query)}
     mentioned_doc_ids = {d.upper() for d in _QUERY_DOC_ID_RE.findall(query)}
 
-    historical_year_requested = any(y < reference_date.year for y in mentioned_years)
+    past_years = [y for y in mentioned_years if y < reference_date.year]
+    effective_as_of = date(min(past_years), 12, 31) if past_years else reference_date
 
     eligible: list[GovernedDocument] = []
     for doc in documents:
+        explicit_doc_match = doc.doc_id.upper() in mentioned_doc_ids
+        if explicit_doc_match:
+            eligible.append(doc)
+            continue
+
+        not_yet_effective = doc.berlaku_mulai is not None and doc.berlaku_mulai > effective_as_of
+        if not_yet_effective:
+            continue
+
         if doc.status == "aktif":
             eligible.append(doc)
         elif doc.status == "perlu_review" and include_review:
             eligible.append(doc)
         elif doc.status == "dicabut":
-            explicit_doc_match = doc.doc_id.upper() in mentioned_doc_ids
-            historical_year_match = (
-                historical_year_requested
-                and doc.berlaku_mulai is not None
-                and doc.berlaku_mulai.year in mentioned_years
+            was_active_on_date = (
+                doc.revoker_effective_date is not None
+                and effective_as_of < doc.revoker_effective_date
             )
-            if explicit_doc_match or historical_year_match:
+            if was_active_on_date:
                 eligible.append(doc)
 
     return eligible

@@ -1,10 +1,10 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-17T21:13:00+08:00
-- **Current Objective:** Hardened `F01`–`F04` after post-review audits (`F01`–`F05` all passing, `29 passed`); ready to audit `F05` or activate `F06` (Evaluation Question Bank).
+- **Last Updated:** 2026-12-17T21:16:00+08:00
+- **Current Objective:** All completed features `F01`–`F05` audited and hardened (`29 passed`, `8` arch rules passing); ready to activate `F06` (Evaluation Question Bank).
 
 ## Current State
-- **Last commit:** pending `fix(F04)` commit on top of `4397f7b` | `clean-state-check.sh`: passing
+- **Last commit:** pending `fix(F05)` commit on top of `a7eecf3` | `clean-state-check.sh`: passing
 - **Active Feature:** None (`WIP=0`, `F01`–`F05` are `passing`, `F06`–`F13` are `not_started`)
 - **Test Status:** `29 passed` across unit & real CLI/live E2E suites | `VCR = 5/5` (`1.00`)
 
@@ -12,6 +12,10 @@
 - Nothing active. Ready to start `F06`.
 
 ## What Changed Recently
+- **Post-review hardening of `F05`**:
+  - Implemented true date-aware `as_of` filtering in `src/assistant/governance.py` (`berlaku_mulai <= effective_as_of < revoker_effective_date`), excluding future rules on historical/date-picker queries while keeping explicit multi-doc comparisons (`D01` & `D02`) working.
+  - Added `missing_manifest_file` and `proposed_revocation_from_unmanifested` governance diff reporting.
+  - Preserved paragraph breaks (`\n\n`) in `src/assistant/sanitizer.py` for `F07` chunking and logged zero-width/bidi stripping to `logs/security_warnings.jsonl`.
 - **Post-review hardening of `F04`**:
   - Scoped `/v1/telemetry` `latency_p50_ms`/`p95_ms` strictly to inference endpoints (`/v1/chat/completions`, `/v1/embeddings`) so polling `/v1/telemetry` or `/v1/models` never dilutes latency stats.
   - Added `ctx_size_per_slot` (`ctx_size // parallel_slots`) to `/v1/telemetry`.
