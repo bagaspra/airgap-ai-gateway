@@ -567,8 +567,6 @@ def create_app(
                         while "\n" in sse_line_buf:
                             complete_line, sse_line_buf = sse_line_buf.split("\n", 1)
                             _inspect_sse_line(complete_line)
-                        if ttft_ms is None and b"data: " in chunk and b"[DONE]" not in chunk:
-                            ttft_ms = (time.perf_counter() - start) * 1000.0
                         yield chunk
                 sse_line_buf += decoder.decode(b"", final=True)
                 if sse_line_buf.strip():

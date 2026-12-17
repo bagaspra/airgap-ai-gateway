@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -97,9 +98,8 @@ def test_gateway_telemetry_reports_real_llama_server_rss_ttft_and_timings(
             and metrics["last_predicted_per_second"] > 0.0
         )
 
-        # Record first Bagian 1 measurement snapshot to reports/bagian1_baseline.json
-        report_path = root / "reports" / "bagian1_baseline.json"
-        report_path.parent.mkdir(parents=True, exist_ok=True)
+        # Write verification snapshot to tmp_path so routine pytest runs never dirty Git.
+        # Only update tracked reports/bagian1_baseline.json when missing or RECORD_BASELINE=1.
         snapshot = {
             "recorded_at": datetime.now(UTC).isoformat(),
             "model_chat": assets.models["chat"].filename,
@@ -107,6 +107,15 @@ def test_gateway_telemetry_reports_real_llama_server_rss_ttft_and_timings(
             "llama_build": assets.llama_build,
             "telemetry": tel,
         }
-        report_path.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
+        tmp_snapshot = tmp_path / "telemetry_snapshot.json"
+        tmp_snapshot.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
+        assert json.loads(tmp_snapshot.read_text(encoding="utf-8"))["telemetry"]["processes"]["llama_chat"]["ctx_size_per_slot"] == (
+            settings.llama_ctx_size // settings.llama_parallel_slots
+        )
+
+        baseline_path = root / "reports" / "bagian1_baseline.json"
+        if not baseline_path.is_file() or os.environ.get("RECORD_BASELINE") == "1":
+            baseline_path.parent.mkdir(parents=True, exist_ok=True)
+            baseline_path.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
     finally:
         manage.stop_all_services(root=root, settings=settings)

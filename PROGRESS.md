@@ -1,10 +1,10 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-17T21:08:00+08:00
-- **Current Objective:** Hardened `F01`, `F02`, and `F03` after post-review audits (`F01`–`F05` all passing, `29 passed`); ready to activate `F06` (Evaluation Question Bank) or audit `F04`/`F05`.
+- **Last Updated:** 2026-12-17T21:13:00+08:00
+- **Current Objective:** Hardened `F01`–`F04` after post-review audits (`F01`–`F05` all passing, `29 passed`); ready to audit `F05` or activate `F06` (Evaluation Question Bank).
 
 ## Current State
-- **Last commit:** pending `fix(F03)` commit on top of `222908c` | `clean-state-check.sh`: passing
+- **Last commit:** pending `fix(F04)` commit on top of `4397f7b` | `clean-state-check.sh`: passing
 - **Active Feature:** None (`WIP=0`, `F01`–`F05` are `passing`, `F06`–`F13` are `not_started`)
 - **Test Status:** `29 passed` across unit & real CLI/live E2E suites | `VCR = 5/5` (`1.00`)
 
@@ -12,6 +12,11 @@
 - Nothing active. Ready to start `F06`.
 
 ## What Changed Recently
+- **Post-review hardening of `F04`**:
+  - Scoped `/v1/telemetry` `latency_p50_ms`/`p95_ms` strictly to inference endpoints (`/v1/chat/completions`, `/v1/embeddings`) so polling `/v1/telemetry` or `/v1/models` never dilutes latency stats.
+  - Added `ctx_size_per_slot` (`ctx_size // parallel_slots`) to `/v1/telemetry`.
+  - Tightened SSE TTFT measurement to trigger strictly on the first actual content/reasoning token (not role-only SSE frames).
+  - Stopped `test_gateway_telemetry_live.py` from overwriting tracked `reports/bagian1_baseline.json` on routine test runs (writes to `tmp_path` unless `RECORD_BASELINE=1`).
 - **Post-review hardening of `F03`**:
   - Validated request JSON object bodies and `max_tokens` (`400 Bad Request` + audit record instead of `500`).
   - Added incremental UTF-8 decoding + SSE line buffering in `_sse_generator` so usage/timings split across TCP chunks are still captured accurately while streaming bytes immediately.

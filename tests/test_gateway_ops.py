@@ -112,6 +112,7 @@ def test_rate_limit_endpoint_returns_429_and_telemetry_reads_target_pid_rss(tmp_
                 return httpx.Response(200, text="llamacpp:requests_processing 0\n")
             if request.url.path == "/v1/chat/completions":
                 sse = (
+                    b'data: {"id":"1","choices":[{"delta":{"role":"assistant"}}]}\n\n'
                     b'data: {"id":"1","choices":[{"delta":{"content":"Satu"}}]}\n\n'
                     b'data: {"id":"1","choices":[{"delta":{"content":" dua"}}],"usage":{"prompt_tokens":3,"completion_tokens":2},"timings":{"predicted_per_second":55.5,"prompt_per_second":120.0}}\n\n'
                     b"data: [DONE]\n\n"
@@ -139,7 +140,7 @@ def test_rate_limit_endpoint_returns_429_and_telemetry_reads_target_pid_rss(tmp_
                 assert r_sse.status_code == 200
                 _ = b"".join(r_sse.iter_bytes())
 
-            # 2. Telemetry endpoint (does not consume rate bucket)
+            # 2. Telemetry endpoint (does not consume rate bucket, does not dilute inference p50)
             r_tel = client.get("/v1/telemetry", headers=headers)
             assert r_tel.status_code == 200
             tel = r_tel.json()
@@ -147,9 +148,19 @@ def test_rate_limit_endpoint_returns_429_and_telemetry_reads_target_pid_rss(tmp_
             assert tel["processes"]["llama_chat"]["pid"] != os.getpid()
             assert tel["processes"]["llama_chat"]["rss_mb"] > 0.0
             assert tel["processes"]["llama_chat"]["ctx_size"] == 8192
+            assert tel["processes"]["llama_chat"]["ctx_size_per_slot"] == 4096
+            assert tel["queue"]["in_flight"] == 0
+            assert tel["queue"]["queued"] == 0
             assert tel["metrics"]["last_ttft_ms"] is not None
             assert tel["metrics"]["last_predicted_per_second"] == 55.5
             assert tel["metrics"]["last_prompt_per_second"] == 120.0
+
+            p50_before_polling = tel["metrics"]["latency_p50_ms"]
+            for _ in range(5):
+                assert client.get("/v1/models", headers=headers).status_code == 200
+                assert client.get("/v1/telemetry", headers=headers).status_code == 200
+            tel_after = client.get("/v1/telemetry", headers=headers).json()
+            assert tel_after["metrics"]["latency_p50_ms"] == p50_before_polling
 
             # 3. /metrics passthrough
             r_met = client.get("/metrics", headers=headers)

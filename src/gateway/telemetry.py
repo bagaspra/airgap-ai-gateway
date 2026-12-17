@@ -11,6 +11,8 @@ import psutil
 
 from src.common.config import AppSettings
 
+_INFERENCE_ENDPOINTS = frozenset({"/v1/chat/completions", "/v1/embeddings"})
+
 
 def read_process_rss_by_pid_file(pid_file: Path) -> dict[str, Any]:
     """Read RSS memory (MB) from the target PID stored in `pid_file`."""
@@ -91,7 +93,11 @@ def summarize_audit_metrics(audit_log_path: Path, max_lines: int = 1000) -> dict
         elif status_code == 429:
             count_429 += 1
 
-        if isinstance(row.get("latency_ms"), int | float) and status_code == 200:
+        if (
+            isinstance(row.get("latency_ms"), int | float)
+            and status_code == 200
+            and row.get("endpoint") in _INFERENCE_ENDPOINTS
+        ):
             latencies.append(float(row["latency_ms"]))
         if isinstance(row.get("ttft_ms"), int | float):
             ttfts.append(float(row["ttft_ms"]))
@@ -130,6 +136,7 @@ def collect_gateway_telemetry(
     chat_proc = read_process_rss_by_pid_file(pid_dir / "llama_chat.pid")
     chat_proc["ctx_size"] = settings.llama_ctx_size
     chat_proc["parallel_slots"] = settings.llama_parallel_slots
+    chat_proc["ctx_size_per_slot"] = settings.llama_ctx_size // settings.llama_parallel_slots
 
     embed_proc = read_process_rss_by_pid_file(pid_dir / "llama_embed.pid")
 
