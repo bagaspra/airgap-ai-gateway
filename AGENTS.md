@@ -17,10 +17,10 @@ This project is an air-gapped, on-premise **Private AI Server (`:8000`) and Offi
 4. Consult `DESIGN.md` and `PRODUCT.md` before modifying any UI surface under `frontend/`.
 
 ## Scope & Feature List Rules (WIP=1)
-- **One feature at a time (`WIP=1`):** Only one feature in `feature_list.json` may have `state="active"` (`status="in_progress"`) at a time. Complete and verify it before activating another.
+- **One feature at a time (`WIP=1`):** Only one feature in `feature_list.json` may have `state="active"` at a time. Activate it with `make activate-feature F=<id>` (`bash scripts/activate-feature.sh <id>`), which refuses if another feature is active or a dependency is not `passing`.
 - **Stay in scope:** Implement only what the active feature specifies and its `dependencies` allow.
 - **Granularity:** Each feature must be completable in one session; split oversized work before coding.
-- **State machine (`not_started` → `active` → `passing`):** No skipping states. Never set `state` to `passing` directly by hand — always run `make verify-feature F=<id>` (`bash scripts/verify-feature.sh <id>`) so the harness records runtime verification evidence automatically.
+- **State machine (`not_started` → `active` → `passing`):** No skipping states. Never edit `state` by hand — `make verify-feature F=<id>` (`bash scripts/verify-feature.sh <id>`) only accepts an `active` feature, runs its layers in order, and records evidence. Rules live in `scripts/feature_state.py`; `state` and `layers` are the only status/verification fields.
 
 ## Hard Constraints (MUST / MUST NOT)
 - **MUST NOT** call external AI APIs or load external CDNs (`fonts.googleapis.com`, `api.iconify.design`, `unpkg`). `# why: live interview runs 100% offline with Wi-Fi disabled (Bagian 1 & 4)`

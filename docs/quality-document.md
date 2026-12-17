@@ -6,12 +6,17 @@ Dokumen ini mencatat nilai kualitas tiap modul (`A` / `B` / `C` / `D`, atau `N/A
 
 | Modul / Area | Status Fitur | Correctness | Arch Compliance | Test Coverage | Offline Safety | Docs & Design | Grade Keseluruhan | Catatan |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Harness & Architecture Control Plane** | Active Baseline | A | A | A | A | A | **A** | L03–L12 lengkap, diverifikasi `validate-harness.mjs` & `audit-harness.sh`. |
+| **Harness & Architecture Control Plane** | Active Baseline | A | A | A | A | A | **A** | L03–L12 lengkap; state machine (WIP=1, `active` sebelum `passing`, dependensi) kini ditegakkan `scripts/feature_state.py`. |
 | **UI Design System (`PRODUCT.md`, `DESIGN.md`)** | Active Baseline | A | A | A | A | A | **A** | Token warna, Geist `.woff2`, & ikon `lucide:*` terkunci sebelum kode UI ditulis. |
-| **`src/common/` & `config/` (`F01`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F01** | Skema sudah dispesifikasikan di `docs/architecture.md`. |
-| **`manage.py` & `setup_assets.py` (`F02`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F02** | Urutan health-check 5 port lokal sudah ditetapkan. |
-| **`src/gateway/` (`:8000`, `F03`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F03** | Hash auth, antrean `429`, SSE TTFT, & audit tanpa prompt. |
-| **`src/assistant/` RAG & Guard (`F04`–`F05`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F04-F05** | Manifest governance, sanitasi `D04`, ambang absolut `tau`, & JSON guard. |
-| **`src/assistant/` Calculator & Outbox (`F06`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F06** | `Decimal` `ROUND_HALF_UP` + SQLite Outbox `Idempotency-Key`. |
-| **`src/assistant/` API & `frontend/` UI (`F07`–`F08`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F07-F08** | Vite + React + Tailwind + shadcn (`0% CDN`). |
-| **Evaluasi, Benchmark & Deliverables (`F09`–`F10`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F09-F10** | `>=12` pertanyaan uji jujur + PDF tepat 2 halaman. |
+| **`src/common/` & `config/` (`F01`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F01** | Skema + checksum `data/` terhadap paket asli. |
+| **`manage.py` & `setup_assets.py` (`F02`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F02** | Hash/versi aset di-pin, manajemen proses Windows, PID file, registri skenario `demo-check`. |
+| **`src/gateway/` Core (`:8000`, `F03`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F03** | Hash auth `401`, proxy JSON/SSE/embeddings, audit tanpa prompt, Layer 3 llama-server nyata. |
+| **`src/gateway/` Operations (`F04`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F04** | Antrean `429`, rate limit, TTFT, RSS via PID llama-server. |
+| **Governance & Sanitizer (`F05`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F05** | Manifest + `as-of`, sanitasi `D04`. |
+| **Bank Soal Evaluasi (`F06`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F06** | Set kalibrasi terpisah dari held-out, dibekukan sebelum tuning. |
+| **Retrieval & Index (`F07`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F07** | Index persisten, ambang absolut `tau` terkalibrasi. |
+| **Answer Pipeline (`F08`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F08** | Prompt builder, klien chat JSON schema, guard sitasi/angka. |
+| **Calculator & Outbox (`F09`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F09** | `Decimal` + outbox, tes 503 deterministik, Layer 3 `api_tiruan.py` nyata + restart. |
+| **Assistant API `:8001` (`F10`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F10** | Routing pertanyaan indikator ke kalkulator, probe 401 sisi server. |
+| **`frontend/` UI (`F11`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F11** | Vite + React + Tailwind + shadcn (`0% CDN`), bundle di-commit. |
+| **Benchmark, Evaluasi & Deliverables (`F12`–`F13`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F12-F13** | Evaluasi held-out dengan provenance + PDF tepat 2 halaman. |

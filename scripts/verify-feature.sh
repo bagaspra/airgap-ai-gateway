@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Multi-layer feature verification gate (L08/L09)
 # Usage: bash scripts/verify-feature.sh F01
+# Rules (see AGENTS.md): the feature must be 'active', its dependencies 'passing',
+# and every layer must pass in order before it transitions to 'passing'.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,13 +23,17 @@ elif command -v python >/dev/null 2>&1 && python -c "import sys" >/dev/null 2>&1
 else
   PY="$(command -v python3)"
 fi
+# Layer commands in feature_list.json reference $PY so they use the project interpreter.
+export PY
+
+"$PY" scripts/feature_state.py check-verifiable "$FEATURE_ID"
 
 run_layer() {
   local idx="$1"
   local label="$2"
   local cmd="$3"
   local repair="$4"
-  echo "── Running [$idx] $label"
+  echo "-- Running [$idx] $label"
   echo "   Command: $cmd"
   if bash -c "$cmd"; then
     echo "   [PASS] $label"
@@ -41,37 +47,22 @@ run_layer() {
   fi
 }
 
-LAYERS_TSV="$("$PY" -c "
-import json, sys
-fid = sys.argv[1]
-data = json.loads(open('feature_list.json', encoding='utf-8').read())
-feat = next((f for f in data.get('features', []) if f['id'] == fid), None)
-if not feat:
-    sys.exit(f'Feature {fid} not found in feature_list.json')
-for idx, layer in enumerate(feat.get('layers', []), start=1):
-    print(f\"{idx}\t{layer['label']}\t{layer['cmd']}\t{layer['repair']}\")
-" "$FEATURE_ID")"
+LAYERS_TSV="$("$PY" scripts/feature_state.py layers "$FEATURE_ID" | tr -d '\r')"
 
 while IFS=$'\t' read -r idx label cmd repair; do
   [[ -z "$idx" ]] && continue
   run_layer "$idx" "$label" "$cmd" "$repair"
 done <<< "$LAYERS_TSV"
 
-COMMIT_HASH="$(git rev-parse --short HEAD 2>/dev/null || echo 'uncommitted')"
+COMMIT_HASH="$(git rev-parse --short HEAD 2>/dev/null || echo 'none')"
 TIMESTAMP="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+# Evidence is recorded before the feature commit exists, so state honestly what was tested.
+if git diff --quiet HEAD -- . ':!feature_list.json' 2>/dev/null && [[ -z "$(git ls-files --others --exclude-standard)" ]]; then
+  TREE="clean tree at $COMMIT_HASH"
+else
+  TREE="working tree on top of $COMMIT_HASH (uncommitted feature changes)"
+fi
 
-"$PY" -c "
-import json, pathlib, sys
-fid, commit_hash, ts = sys.argv[1], sys.argv[2], sys.argv[3]
-p = pathlib.Path('feature_list.json')
-data = json.loads(p.read_text(encoding='utf-8'))
-for f in data.get('features', []):
-    if f['id'] == fid:
-        f['state'] = 'passing'
-        f['status'] = 'done'
-        f['evidence'] = f'All layers passed at {ts} (commit {commit_hash})'
-p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-print(f'[VERIFIED] {fid} transitioned to state=passing ({commit_hash} @ {ts})')
-" "$FEATURE_ID" "$COMMIT_HASH" "$TIMESTAMP"
+"$PY" scripts/feature_state.py mark-passing "$FEATURE_ID" "All layers passed at $TIMESTAMP on $TREE"
 
 bash scripts/session-trace.sh "verify_pass" "$FEATURE_ID" || true

@@ -1,243 +1,325 @@
 {
   "project": "tata-private-ai-server",
+  "schema": {
+    "state": "not_started -> active -> passing (activate via scripts/activate-feature.sh, pass only via scripts/verify-feature.sh)",
+    "layers": "Executed in order by scripts/verify-feature.sh with bash; $PY is exported by the gate and points to the project interpreter."
+  },
   "features": [
     {
       "id": "F01",
       "name": "Workspace Foundation, Config Schemas & Key Hashing CLI",
-      "description": "Set up pyproject.toml (Python 3.12), copy untouched assessment data/, define config/api_keys.yaml, documents_manifest.yaml, indicator_rules.yaml, src/common/ utilities, and scripts/new_key.py (SHA-256 hashed keys).",
-      "behavior": "Common config loads cleanly, assessment data files exist unmodified, and scripts/new_key.py generates URL-safe tokens while persisting only SHA-256 hashes with constant-time verification.",
-      "status": "not_started",
+      "description": "Set up pyproject.toml (Python 3.12, ruff config), copy the assessment data/ untouched with a pinned checksum manifest (data/SHA256SUMS taken from the original package), define config/api_keys.yaml, documents_manifest.yaml, indicator_rules.yaml (periode + revisi), src/common/ utilities, and scripts/new_key.py.",
+      "behavior": "Config files parse through Pydantic schemas; every file under data/ matches the SHA-256 recorded from Paket-Ujian_AISE_PrivateAIServer_v3; scripts/new_key.py prints a secrets.token_urlsafe(32) key once and persists only its SHA-256 hash; lookup verifies with hmac.compare_digest.",
       "state": "not_started",
       "dependencies": [],
-      "verification": "pytest tests/test_common_auth.py && bash scripts/check-arch.sh",
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src scripts",
-          "repair": "Fix import boundary violations reported by scripts/check-arch.sh or syntax errors in src/common and scripts/new_key.py."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src scripts tests && $PY -m compileall -q src scripts",
+          "repair": "Fix ruff findings, import boundary violations reported by scripts/check-arch.sh, or syntax errors in src/common and scripts/new_key.py."
         },
         {
-          "label": "Layer 2: Config & Key Hashing Unit Tests",
-          "cmd": "pytest tests/test_common_auth.py -q",
-          "repair": "Ensure config/*.yaml schemas parse via Pydantic and hmac.compare_digest validates SHA-256 key hashes without storing plaintext keys."
+          "label": "Layer 2: Config, Data Integrity & Key Hashing Tests",
+          "cmd": "$PY -m pytest tests/test_common_auth.py tests/test_data_integrity.py -q",
+          "repair": "Ensure config/*.yaml parse via Pydantic, data/ files match data/SHA256SUMS byte-for-byte, and no plaintext key is ever written to config/api_keys.yaml."
         }
       ]
     },
     {
       "id": "F02",
-      "name": "Offline Asset Provisioner & Multi-Process Orchestrator",
-      "description": "Implement scripts/setup_assets.py (downloads llama-server.exe, Qwen3-4B-Instruct-2507 Q4_K_M GGUF, and bge-m3 GGUF with SHA-256 verification) and manage.py (start/stop/status/demo-check with HF_HUB_OFFLINE=1).",
-      "behavior": "setup_assets.py caches and verifies local binaries/models once; manage.py manages lifecycle and health checks for :8081, :8082, :8000, :8099, and :8001 offline.",
-      "status": "not_started",
+      "name": "Offline Asset Provisioner & Windows-Safe Process Orchestrator",
+      "description": "Implement scripts/setup_assets.py and manage.py. Pin llama-server build (bXXXX, Vulkan + CPU variants), Qwen3-4B-Instruct-2507 Q4_K_M GGUF and bge-m3 GGUF with URL + SHA-256 in config/assets.yaml. manage.py provides start/stop/status/demo-check with HF_HUB_OFFLINE=1, ordered health checks, PID files in var/run/<name>.pid, and Windows process-group handling.",
+      "behavior": "setup_assets.py downloads once and refuses any file whose SHA-256 differs from config/assets.yaml; manage.py starts :8081 and :8082 bound to 127.0.0.1 with an internal --api-key, launches children with CREATE_NEW_PROCESS_GROUP, stops them with taskkill /T /F, detects ports already in use from a previous session, writes PID files consumed by the gateway telemetry, and demo-check exposes a pluggable scenario registry (only health checks at this stage; later features register their own scenarios).",
       "state": "not_started",
       "dependencies": ["F01"],
-      "verification": "pytest tests/test_manage_assets.py",
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q manage.py scripts",
-          "repair": "Resolve syntax or boundary issues in manage.py and scripts/setup_assets.py."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check manage.py scripts tests && $PY -m compileall -q manage.py scripts",
+          "repair": "Resolve ruff, syntax, or boundary issues in manage.py and scripts/setup_assets.py."
         },
         {
-          "label": "Layer 2: Orchestrator & Checksum Verification Tests",
-          "cmd": "pytest tests/test_manage_assets.py -q",
-          "repair": "Verify manage.py sets offline env vars, binds llama-server strictly to 127.0.0.1 with internal --api-key, and tracks PIDs cleanly."
+          "label": "Layer 2: Orchestrator & Checksum Unit Tests",
+          "cmd": "$PY -m pytest tests/test_manage_assets.py -q",
+          "repair": "Verify checksum mismatch aborts provisioning, offline env vars are set, llama-server args bind 127.0.0.1 with --api-key, PID files are written/removed, and occupied ports are reported instead of silently double-starting."
+        },
+        {
+          "label": "Layer 3: Real Process Lifecycle",
+          "cmd": "$PY -m pytest tests/e2e/test_manage_lifecycle.py -q",
+          "repair": "Start the real llama-server processes via manage.py start, confirm /health on :8081 and :8082, then manage.py stop must leave zero orphan processes and free ports."
         }
       ]
     },
     {
       "id": "F03",
-      "name": "Private AI Server Gateway (:8000)",
-      "description": "Build FastAPI Gateway on :8000 with Bearer hash auth (401 + WWW-Authenticate), bounded semaphore queue (429 + Retry-After), token-bucket rate limit, /v1/chat/completions (JSON + SSE), /v1/embeddings, /v1/models, /v1/telemetry (llama-server PID RSS, TTFT, timings), and prompt-free logs/gateway_audit.jsonl.",
-      "behavior": "Requests without valid Bearer keys receive 401; valid app keys proxy strictly to loopback :8081/:8082 while logging app name, TTFT, tok/s, and RSS memory without recording prompt or response text.",
-      "status": "not_started",
+      "name": "Gateway Core: Auth, OpenAI-Compatible Proxy & Privacy Audit (:8000)",
+      "description": "Build the FastAPI gateway on :8000 with Bearer hash auth (401 + WWW-Authenticate), public /health, and proxy routes /v1/chat/completions (JSON + SSE pass-through), /v1/embeddings, /v1/models to loopback :8081/:8082 only. Write prompt-free logs/gateway_audit.jsonl.",
+      "behavior": "Missing or invalid keys receive 401 without the attempted key being logged; valid app keys proxy strictly to the hardcoded loopback allowlist; SSE chunks are forwarded unchanged; each request appends app name, endpoint, status, token counts, and latency to gateway_audit.jsonl, never prompt or response text.",
       "state": "not_started",
       "dependencies": ["F01", "F02"],
-      "verification": "pytest tests/test_gateway.py",
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/gateway",
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/gateway tests && $PY -m compileall -q src/gateway",
           "repair": "Ensure src/gateway has zero cloud SDK imports, zero src.assistant imports, and never logs prompt/message fields."
         },
         {
-          "label": "Layer 2: Gateway Auth, Queue, SSE & Privacy Audit Tests",
-          "cmd": "pytest tests/test_gateway.py -q",
-          "repair": "Check 401 WWW-Authenticate header on missing/invalid keys, 429 on full queue, SSE TTFT measurement, and absence of prompt strings in gateway_audit.jsonl."
+          "label": "Layer 2: Auth, Proxy & Privacy Audit Tests",
+          "cmd": "$PY -m pytest tests/test_gateway_core.py -q",
+          "repair": "Check 401 + WWW-Authenticate on missing/invalid keys, upstream URL allowlist, SSE pass-through ordering, and absence of prompt strings in gateway_audit.jsonl."
+        },
+        {
+          "label": "Layer 3: Live llama-server Contract",
+          "cmd": "$PY -m pytest tests/e2e/test_gateway_live.py -q",
+          "repair": "Against real :8081/:8082 verify: 401 without key, one non-streaming completion, one SSE stream ending in [DONE], and one /v1/embeddings call returning bge-m3 vectors of the expected dimension. Register the 401 probe as a manage.py demo-check scenario."
         }
       ]
     },
     {
       "id": "F04",
-      "name": "Document Registry Governance & Prompt-Injection Sanitizer",
-      "description": "Implement src/assistant/governance.py (documents_manifest.yaml authority, as-of date filtering, regex revocation diffing, perlu_review tagging for unmanifested files) and sanitizer.py (HTML comment & zero-width stripping + logs/security_warnings.jsonl audit).",
-      "behavior": "D01 is excluded from current-date active queries but retrievable with revocation notice for 2025 historical queries; D04 hidden HTML prompt injection is stripped and logged while preserving its valid quarterly deadline sentence; unknown new files receive status perlu_review.",
-      "status": "not_started",
+      "name": "Gateway Operations: Queue, Rate Limit & Telemetry",
+      "description": "Add a bounded asyncio.Semaphore queue (429 + Retry-After), per-key token-bucket rate limit, upstream timeouts and default max_tokens, plus /v1/telemetry (llama-server RSS via PID file, TTFT on SSE, llama-server timings, p50/p95 latency) and passthrough of llama-server /metrics.",
+      "behavior": "Requests beyond -np slots plus queue capacity receive 429 with Retry-After; a key exceeding its bucket receives 429; TTFT is measured at the first SSE token chunk; tok/s comes from llama-server timings, not recomputed; RSS is read from the llama-server PID (not the gateway process) and reported alongside ctx-size.",
       "state": "not_started",
-      "dependencies": ["F01"],
-      "verification": "pytest tests/test_governance_sanitizer.py",
+      "dependencies": ["F03"],
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
-          "repair": "Fix syntax or module boundary errors in governance.py and sanitizer.py."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/gateway tests && $PY -m compileall -q src/gateway",
+          "repair": "Fix ruff, syntax, or boundary errors in the gateway queue, rate limit, and telemetry modules."
         },
         {
-          "label": "Layer 2: Manifest, As-Of & D04 Sanitization Tests",
-          "cmd": "pytest tests/test_governance_sanitizer.py -q",
-          "repair": "Ensure D01/D02 as-of date filtering, new file perlu_review detection, and D04 comment stripping + security_warnings.jsonl emission pass all assertions."
+          "label": "Layer 2: Queue, Rate Limit & Telemetry Tests",
+          "cmd": "$PY -m pytest tests/test_gateway_ops.py -q",
+          "repair": "Use a fake slow upstream to assert 429 + Retry-After on overflow, token-bucket refill behaviour, TTFT measured at first chunk, and RSS read from the PID file target."
+        },
+        {
+          "label": "Layer 3: Live Telemetry Values",
+          "cmd": "$PY -m pytest tests/e2e/test_gateway_telemetry_live.py -q",
+          "repair": "Against real llama-server, /v1/telemetry must report non-zero RSS for the llama-server PID, a measured TTFT, and predicted_per_second taken from real timings; record the values as the first Bagian 1 measurement."
         }
       ]
     },
     {
       "id": "F05",
-      "name": "Hybrid Retrieval, Absolute Unknown Threshold & Citation Guard",
-      "description": "Implement src/assistant/retrieval.py (line/paragraph chunking, bge-m3 dense vectors via Gateway /v1/embeddings + BM25 + RRF ranking + absolute cosine/BM25 threshold gate) and guard.py (JSON schema response validation, retrieved-source check, percentage hallucination check, revoked citation labeling).",
-      "behavior": "Out-of-domain queries short-circuit to 'tidak tahu' via absolute score threshold without LLM hallucination; valid queries cite verified retrieved documents and reject ungrounded numbers or fabricated doc IDs.",
-      "status": "not_started",
+      "name": "Document Registry Governance & Prompt-Injection Sanitizer",
+      "description": "Implement src/assistant/governance.py (documents_manifest.yaml authority, as-of date filtering, regex revocation diffing, perlu_review tagging for unmanifested files) and sanitizer.py (HTML comment, zero-width and control-char stripping + logs/security_warnings.jsonl audit).",
+      "behavior": "D01 is excluded from current-date queries but retrievable with a revocation notice for 2025 historical queries; D04 hidden HTML instruction is stripped and logged while its valid deadline sentence is preserved; unknown new files receive status perlu_review; regex suggestions that disagree with the manifest are reported, never applied silently.",
       "state": "not_started",
-      "dependencies": ["F03", "F04"],
-      "verification": "pytest tests/test_retrieval_guard.py",
+      "dependencies": ["F01"],
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
-          "repair": "Ensure retrieval.py calls Gateway /v1/embeddings over HTTP rather than importing local embedding libraries."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant tests && $PY -m compileall -q src/assistant",
+          "repair": "Fix ruff, syntax, or module boundary errors in governance.py and sanitizer.py."
         },
         {
-          "label": "Layer 2: Hybrid Retrieval Threshold & Output Guard Tests",
-          "cmd": "pytest tests/test_retrieval_guard.py -q",
-          "repair": "Verify absolute cosine/BM25 threshold rejects irrelevant top-1 RRF hits and guard.py rejects citations not present in retrieved chunks."
+          "label": "Layer 2: Manifest, As-Of & D04 Sanitization Tests",
+          "cmd": "$PY -m pytest tests/test_governance_sanitizer.py -q",
+          "repair": "Ensure D01/D02 as-of filtering, perlu_review detection, manifest-vs-regex diff reporting, and D04 comment stripping + security_warnings.jsonl emission pass all assertions."
         }
       ]
     },
     {
       "id": "F06",
-      "name": "Deterministic Indicator Calculator & SQLite Outbox Sync",
-      "description": "Implement src/assistant/calculator.py (pure Decimal ROUND_HALF_UP calculation of indikator.csv using indicator_rules.yaml) and outbox.py (var/outbox.sqlite persistence, business Idempotency-Key sha256('tata-indikator:{periode}:{kode}:rev{revisi}'), exponential backoff + full jitter on 503/timeout, fail-fast on 400/422, and GET :8099/ reconciliation).",
-      "behavior": "I1=96.47 (D02 target 85%), I2=128.89 (uncapped), I3=null ('rumus belum disahkan'), I4=null ('belum ada data'), I5=null ('tidak valid'); repeated sync runs against random 30% 503 errors converge to exactly 5 unique entries in api_tiruan.py.",
-      "status": "not_started",
+      "name": "Evaluation Question Bank (Calibration vs Held-Out)",
+      "description": "Author eval/questions.yaml before any retrieval tuning: a calibration set used only to tune thresholds, and a separate held-out set (>=12 Indonesian questions) used only for the final report. Each item records expected answer/behaviour, expected sources, and category (aturan aktif, D01 dicabut, D04 injeksi, di luar dokumen, fakta indikator, dokumen baru).",
+      "behavior": "Question bank validates against a schema; calibration and held-out sets share no question; held-out covers every category at least once and contains at least 3 out-of-document trap questions; file is frozen before F07 starts (its git commit precedes threshold calibration).",
       "state": "not_started",
-      "dependencies": ["F01"],
-      "verification": "pytest tests/test_calculator_outbox.py",
+      "dependencies": ["F05"],
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
-          "repair": "Verify calculator.py has zero LLM or HTTP imports."
+          "label": "Layer 1: Lint & Syntax",
+          "cmd": "$PY -m ruff check tests && $PY -c \"import yaml; yaml.safe_load(open('eval/questions.yaml', encoding='utf-8'))\"",
+          "repair": "Fix YAML syntax in eval/questions.yaml or lint errors in the schema test."
         },
         {
-          "label": "Layer 2: Truth-Table Decimal & 503 Idempotent Outbox Tests",
-          "cmd": "pytest tests/test_calculator_outbox.py -q",
-          "repair": "Check exact Decimal rounding on I1-I5 and confirm outbox retries 503 with identical Idempotency-Key yielding 5 unique records on GET /."
+          "label": "Layer 2: Question Bank Schema & Coverage Tests",
+          "cmd": "$PY -m pytest tests/test_eval_bank.py -q",
+          "repair": "Ensure no overlap between calibration and held-out sets, >=12 held-out items, every category covered, and >=3 out-of-document traps."
         }
       ]
     },
     {
       "id": "F07",
-      "name": "Document Assistant FastAPI Service (:8001)",
-      "description": "Assemble src/assistant/app.py on :8001 uniting Q&A, Re-index, Document Governance Registry, Indicator Calculation & Outbox Sync, Server-Side Gateway Security Probe (401 vs 200 without leaking app_dokumen key to browser), and static UI hosting.",
-      "behavior": "Assistant API serves grounded answers, governance status, indicator outbox operations, and server-side security test results while keeping app_dokumen credentials strictly server-side.",
-      "status": "not_started",
+      "name": "Chunking, Persistent Index & Hybrid Retrieval with Absolute Threshold",
+      "description": "Implement src/assistant/retrieval.py: paragraph/line chunking with governance metadata, index build/persist/load under var/index/ (numpy vectors + JSON metadata + BM25), bge-m3 dense vectors via Gateway /v1/embeddings, RRF used only for ordering, and an absolute cosine/BM25 relevance gate calibrated on the F06 calibration set.",
+      "behavior": "Index is rebuilt on demand and reloaded on startup without re-embedding unchanged files; an irrelevant query that ranks first under RRF is still rejected by the absolute gate; exact codes (I1-I5, D02, walidata) are recalled via BM25; chosen thresholds and their calibration numbers are written to reports/retrieval_calibration.json.",
       "state": "not_started",
       "dependencies": ["F03", "F05", "F06"],
-      "verification": "pytest tests/test_assistant_api.py",
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static & Architecture Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
-          "repair": "Fix FastAPI schema or boundary errors in src/assistant."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant tests && $PY -m compileall -q src/assistant",
+          "repair": "Ensure retrieval.py calls Gateway /v1/embeddings over HTTP rather than importing local embedding libraries or llama-server ports."
         },
         {
-          "label": "Layer 2: Assistant Endpoints & Secret Non-Exposure Tests",
-          "cmd": "pytest tests/test_assistant_api.py -q",
-          "repair": "Confirm API responses never leak app_dokumen Bearer tokens and properly orchestrate retrieval, guard, calculator, and outbox modules."
+          "label": "Layer 2: Chunking, Index Persistence & Threshold Tests",
+          "cmd": "$PY -m pytest tests/test_retrieval.py -q",
+          "repair": "With a deterministic fake embedding client, verify D03 one-chunk-per-indicator, index reload without re-embedding, governance filtering before ranking, and absolute-gate rejection of irrelevant top-1 RRF hits."
+        },
+        {
+          "label": "Layer 3: Live Embedding Calibration",
+          "cmd": "$PY -m pytest tests/e2e/test_retrieval_live.py -q",
+          "repair": "Build the index through the real gateway, run the calibration set, and confirm reports/retrieval_calibration.json exists with the selected thresholds."
         }
       ]
     },
     {
       "id": "F08",
-      "name": "Offline Operational Console UI (Vite + React + Tailwind + shadcn)",
-      "description": "Build frontend/ implementing DESIGN.md ('The Audited Ledger Console': Warm Paper #FAFAF9, Deep Teal #0F766E, self-hosted .woff2 Geist Sans & Geist Mono tabular-nums, local better-icons Lucide SVGs, 0% CDN) with 3 workspaces and compile into src/assistant/static/.",
-      "behavior": "UI builds cleanly to src/assistant/static/ with zero external URLs, passes impeccable detect checks, and renders all 3 live demo workflows (Assistant & Governance, Calculator & Outbox, Gateway 401 Probe & Telemetry).",
-      "status": "not_started",
+      "name": "Grounded Answer Pipeline: Prompt Builder, Chat Client & Citation Guard",
+      "description": "Implement src/assistant/prompting.py (Indonesian system prompt, <dokumen_sumber> wrapping as passive data, revocation labels), src/assistant/llm_client.py (/v1/chat/completions via Gateway with app_dokumen key and response_format JSON schema), and guard.py (schema validation, sources must be among retrieved chunks, ungrounded-number check, revoked-citation labeling).",
+      "behavior": "No-candidate retrieval answers 'tidak tahu' without calling the LLM; generated answers whose sources are not in the retrieved set, or that contain percentages absent from sources/calculator output, are replaced by 'tidak tahu'; every final answer lists source files with their status; the D04 injection text never reaches the prompt.",
       "state": "not_started",
       "dependencies": ["F07"],
-      "verification": "cd frontend && npm run build && cd .. && bash scripts/check-arch.sh",
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: TypeScript, Vite Build & Zero-CDN Arch Check",
-          "cmd": "cd frontend && npm run build && cd .. && bash scripts/check-arch.sh",
-          "repair": "Fix TypeScript/Tailwind build issues or remove any external CDN links / emoji icons flagged by check-arch.sh."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant tests && $PY -m compileall -q src/assistant",
+          "repair": "Ensure llm_client.py talks only to Gateway :8000 over HTTP and never imports src.gateway."
         },
         {
-          "label": "Layer 2: Static Bundle Delivery via FastAPI :8001",
-          "cmd": "pytest tests/test_ui_static.py -q",
-          "repair": "Verify FastAPI :8001 serves index.html, local .woff2 fonts, and bundled assets with HTTP 200 and zero external network references."
+          "label": "Layer 2: Prompt, Client & Guard Tests",
+          "cmd": "$PY -m pytest tests/test_answer_pipeline.py -q",
+          "repair": "With a fake gateway, verify prompt wrapping, JSON schema request payload, rejection of fabricated doc IDs and ungrounded numbers, and short-circuit 'tidak tahu' without an LLM call."
+        },
+        {
+          "label": "Layer 3: Live Grounded Answers",
+          "cmd": "$PY -m pytest tests/e2e/test_answer_live.py -q",
+          "repair": "Against the real model confirm response_format is honoured (valid JSON), one in-domain question cites D02/D03, and one out-of-domain question returns 'tidak tahu'. Register a citation scenario in manage.py demo-check."
         }
       ]
     },
     {
       "id": "F09",
-      "name": "Hardware Benchmark & Honest 12+ Question Evaluation Suite",
-      "description": "Implement scripts/benchmark.py (measuring real CPU/Vulkan llama-server RSS RAM, TTFT, and tok/s) and scripts/run_evaluation.py (>=12 Indonesian test questions covering active rules, D01 revocation, D04 prompt injection, out-of-scope 'tidak tahu', and indicator facts) generating docs/hasil_uji_pertanyaan.md.",
-      "behavior": "Real offline execution against local models produces reproducible JSON reports and an unvarnished docs/hasil_uji_pertanyaan.md documenting threshold calibration, successes, and actual failure/edge cases.",
-      "status": "not_started",
+      "name": "Deterministic Indicator Calculator & SQLite Outbox Sync",
+      "description": "Implement src/assistant/calculator.py (pure Decimal, ROUND_HALF_UP only at payload serialization, driven by indicator_rules.yaml) and outbox.py (var/outbox.sqlite, business Idempotency-Key sha256('tata-indikator:{periode}:{kode}:rev{revisi}') stored before first send, exponential backoff + full jitter on 503/timeout/connection error, fail-fast on 400/422, rows stay pending after exhausted retries, sync --resume, and GET :8099/ reconciliation that re-sends rows marked sent but missing after an api_tiruan restart).",
+      "behavior": "I1=96.47 (D02 target 85, not D01 80), I2=128.89 (uncapped), I3=null 'rumus belum disahkan' with nilai_dasar 1.3 kept in reports/hasil_indikator.json, I4=null 'belum ada data', I5=null 'tidak valid'; repeated syncs against real api_tiruan.py converge to exactly 5 unique entries; restarting api_tiruan.py then syncing restores all 5 without duplicates.",
       "state": "not_started",
-      "dependencies": ["F02", "F03", "F07"],
-      "verification": "pytest tests/e2e/test_offline_stack.py",
+      "dependencies": ["F01"],
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Static Check",
-          "cmd": "bash scripts/check-arch.sh && python -m compileall -q scripts tests",
-          "repair": "Fix syntax errors in benchmark.py or run_evaluation.py."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant tests && $PY -m compileall -q src/assistant",
+          "repair": "Verify calculator.py has zero LLM or HTTP imports."
         },
         {
-          "label": "Layer 2: Report Schema & Calibration Verification",
-          "cmd": "pytest tests/test_evaluation_report.py -q",
-          "repair": "Ensure reports/benchmark.json and docs/hasil_uji_pertanyaan.md contain real measured metrics and >=12 evaluated questions."
+          "label": "Layer 2: Truth Table & Deterministic Outbox Tests",
+          "cmd": "$PY -m pytest tests/test_calculator_outbox.py -q",
+          "repair": "Use a scripted fake server (e.g. 503, 503, 201 and 422 sequences, no randomness) to verify identical Idempotency-Key across retries and restarts, pending-after-exhaustion, fail-fast on 4xx, and exact Decimal truth table for I1-I5."
         },
         {
-          "label": "Layer 3: Cross-Process Offline E2E Verification",
-          "cmd": "pytest tests/e2e/test_offline_stack.py -q",
-          "repair": "Start local stack via manage.py and resolve any cross-process failure across :8081, :8082, :8000, :8001, and :8099."
+          "label": "Layer 3: Real api_tiruan.py Convergence",
+          "cmd": "$PY -m pytest tests/e2e/test_outbox_live.py -q",
+          "repair": "Start the untouched data/api_tiruan.py as a real process, run sync three times, assert GET / returns exactly 5 unique codes; restart api_tiruan.py, sync again, assert 5 entries restored. Register this as a manage.py demo-check scenario."
         }
       ]
     },
     {
       "id": "F10",
-      "name": "Two-Page Executive/Technical Brief, PDF & Final Demo Check",
-      "description": "Author docs/penjelasan_2_halaman.md (Page 1: Technical architecture, model/hardware rationale, RAG vs long-context vs fine-tuning, security & monitoring; Page 2: Non-technical leadership brief on benefits, risks, 30-person office cost/timeline, prerequisites, non-promises), generate exact 2-page docs/Penjelasan_AI_Pribadi_2Halaman.pdf, and finalize README.md (offline runbook, AI tool disclosure, unimplemented items).",
-      "behavior": "PDF renders to strictly 2 pages, README covers every submission requirement honestly, and manage.py demo-check passes all air-gapped interview scenarios.",
-      "status": "not_started",
+      "name": "Document Assistant Service (:8001) with Indicator Intent Routing",
+      "description": "Assemble src/assistant/app.py on :8001: Q&A (F08), indicator questions answered from calculator output (F09) instead of the LLM, re-index, governance registry view, outbox sync/status, server-side gateway 401 probe, and static UI hosting.",
+      "behavior": "Questions mentioning an indicator code or 'capaian' return the calculator value with its status and sources, never an LLM-generated number; the server-side probe reports 401 without key and 200 with key without exposing app_dokumen to the browser; re-index picks up new files as perlu_review.",
       "state": "not_started",
-      "dependencies": ["F08", "F09"],
-      "verification": "pytest tests/test_deliverables.py && bash scripts/clean-state-check.sh .",
+      "dependencies": ["F04", "F08", "F09"],
       "evidence": "",
       "layers": [
         {
-          "label": "Layer 1: Deliverable Presence & PDF Page-Count Check",
-          "cmd": "pytest tests/test_deliverables.py -q",
-          "repair": "Ensure Penjelasan_AI_Pribadi_2Halaman.pdf has exactly 2 pages and README.md includes AI usage disclosure and 'belum sempat' section."
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant tests && $PY -m compileall -q src/assistant",
+          "repair": "Fix FastAPI schema, lint, or boundary errors in src/assistant."
+        },
+        {
+          "label": "Layer 2: Endpoint, Routing & Secret Non-Exposure Tests",
+          "cmd": "$PY -m pytest tests/test_assistant_api.py -q",
+          "repair": "Confirm indicator questions bypass the LLM, responses never contain the app_dokumen key, and re-index/governance/outbox endpoints orchestrate their modules correctly."
+        },
+        {
+          "label": "Layer 3: Full Stack E2E",
+          "cmd": "$PY -m pytest tests/e2e/test_assistant_stack.py -q && $PY manage.py demo-check",
+          "repair": "Start all five processes via manage.py and resolve any cross-process failure across :8081, :8082, :8000, :8001, and :8099; demo-check must pass every registered scenario."
+        }
+      ]
+    },
+    {
+      "id": "F11",
+      "name": "Offline Operational Console UI (Vite + React + Tailwind + shadcn)",
+      "description": "Build frontend/ implementing DESIGN.md ('The Audited Ledger Console': Warm Paper #FAFAF9, Deep Teal #0F766E, self-hosted .woff2 Geist Sans & Geist Mono tabular-nums, local better-icons Lucide SVGs, 0% CDN) with 3 workspaces, compiled into src/assistant/static/ and committed so reviewers can run the app without Node.",
+      "behavior": "Committed src/assistant/static/ bundle is up to date with frontend/ sources, contains zero external URLs, passes impeccable detect, and renders the 3 demo workflows (Assistant & Governance, Calculator & Outbox, Gateway 401 Probe & Telemetry). The backend remains fully usable via curl/Swagger if the UI is absent.",
+      "state": "not_started",
+      "dependencies": ["F10"],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: TypeScript Build, Zero-CDN & Design Checks",
+          "cmd": "(cd frontend && npm run build) && \"${IMPECCABLE_BIN:-impeccable}\" detect frontend/src && bash scripts/check-arch.sh",
+          "repair": "Fix TypeScript/Tailwind build issues, impeccable detect findings, or remove external CDN links / emoji icons flagged by check-arch.sh. Set IMPECCABLE_BIN to the impeccable skill script (scripts/impeccable) if it is not on PATH."
+        },
+        {
+          "label": "Layer 2: Committed Bundle Served by :8001",
+          "cmd": "$PY -m pytest tests/test_ui_static.py -q",
+          "repair": "Verify FastAPI :8001 serves index.html, local .woff2 fonts, and bundled assets with HTTP 200, zero external network references, and that git shows no diff in src/assistant/static/ after a fresh build."
+        }
+      ]
+    },
+    {
+      "id": "F12",
+      "name": "Hardware Benchmark & Honest Held-Out Evaluation",
+      "description": "Implement scripts/benchmark.py (llama-server RSS by PID, TTFT, tok/s for CPU and Vulkan) and scripts/run_evaluation.py (runs only the F06 held-out set against the live stack) generating reports/benchmark.json, reports/evaluation.json, and docs/hasil_uji_pertanyaan.md.",
+      "behavior": "Reports carry provenance (timestamp, git commit, llama-server build, model file + SHA-256, CPU/GPU/RAM spec, ctx-size); the evaluation uses thresholds from reports/retrieval_calibration.json unchanged and lists every held-out question with expected vs actual result, including failures.",
+      "state": "not_started",
+      "dependencies": ["F06", "F10"],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Lint & Syntax",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check scripts tests && $PY -m compileall -q scripts tests",
+          "repair": "Fix lint or syntax errors in benchmark.py or run_evaluation.py."
+        },
+        {
+          "label": "Layer 2: Report Schema & Provenance Tests",
+          "cmd": "$PY -m pytest tests/test_evaluation_report.py -q",
+          "repair": "Ensure reports include provenance fields, evaluation covers exactly the held-out set, thresholds match retrieval_calibration.json, and failures are listed rather than filtered."
+        },
+        {
+          "label": "Layer 3: Live Offline Run",
+          "cmd": "$PY -m pytest tests/e2e/test_offline_stack.py -q",
+          "repair": "Run benchmark and evaluation against the live stack with HF_HUB_OFFLINE=1 and resolve any cross-process failure."
+        }
+      ]
+    },
+    {
+      "id": "F13",
+      "name": "Two-Page Brief, PDF, README & Final Demo Gate",
+      "description": "Author docs/penjelasan_2_halaman.md (Page 1 technical: model/hardware/license rationale, RAG vs long-context vs fine-tuning, security & monitoring; Page 2 leadership: benefits, risks, cost/timeline for a 30-person office, prerequisites, non-promises), render docs/Penjelasan_AI_Pribadi_2Halaman.pdf, and finalize README.md (offline runbook, assumptions such as periode/revisi, AI tool disclosure, unimplemented items).",
+      "behavior": "PDF renders to exactly 2 pages, README covers every submission requirement honestly, and manage.py demo-check passes all registered air-gapped interview scenarios.",
+      "state": "not_started",
+      "dependencies": ["F11", "F12"],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Deliverable Presence & PDF Page Count",
+          "cmd": "$PY -m pytest tests/test_deliverables.py -q",
+          "repair": "Ensure Penjelasan_AI_Pribadi_2Halaman.pdf has exactly 2 pages and README.md includes runbook, assumptions, AI usage disclosure, and a 'belum sempat' section."
         },
         {
           "label": "Layer 2: Clean State Check",
           "cmd": "bash scripts/clean-state-check.sh .",
-          "repair": "Clean leftover debug files, update PROGRESS.md and docs/quality-document.md, and ensure git workspace is clean."
+          "repair": "Remove leftover debug files and update PROGRESS.md and docs/quality-document.md."
         },
         {
           "label": "Layer 3: End-to-End Demo Readiness Gate",
-          "cmd": "python manage.py demo-check",
-          "repair": "Fix any failing health check, 401 probe, RAG citation test, or 5-row idempotent indicator sync reported by demo-check."
+          "cmd": "$PY manage.py demo-check",
+          "repair": "Fix any failing health check, 401 probe, citation scenario, or 5-row idempotent indicator sync reported by demo-check."
         }
       ]
     }

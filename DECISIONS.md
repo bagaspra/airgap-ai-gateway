@@ -43,3 +43,14 @@ Dokumen ini mencatat keputusan arsitektur utama beserta alasan teknis dan konsek
 - **Status:** Accepted (2026-12-17)
 - **Keputusan:** Membangun konsol operasional `:8001` di `frontend/` dengan Vite, React, TypeScript, Tailwind CSS, dan shadcn/ui mengikuti Design System **"The Audited Ledger Console"** (`DESIGN.md`), membundel font `.woff2` (**Geist Sans + Geist Mono**) dan ikon SVG lokal (**Lucide** via `better-icons`), lalu mengompilasinya ke `src/assistant/static/`.
 - **Alasan:** Memberikan kualitas UI modern yang konsisten dan responsif namun tetap dilayani langsung oleh satu proses FastAPI `:8001` tanpa butuh koneksi internet atau dev server Node saat demo wawancara offline.
+
+## ADR-008: Restrukturisasi Feature List (13 Fitur) & Gerbang State Machine yang Ditegakkan Kode
+- **Status:** Accepted (2026-12-17)
+- **Konteks:** Daftar 10 fitur awal hanya memakai Layer 2 (pytest dengan mock) untuk komponen yang berbicara dengan proses lain, sehingga ketidakcocokan kontrak runtime nyata (format SSE llama-server, `timings`, `response_format`, dimensi bge-m3, perilaku `api_tiruan.py`) baru akan ketahuan di fitur evaluasi. Beberapa pekerjaan inti (prompt builder + klien chat, routing pertanyaan indikator ke kalkulator, persistensi index) tidak dimiliki fitur mana pun. `verify-feature.sh` juga tidak menegakkan status `active`, WIP=1, maupun dependensi, dan field `status`/`verification` menduplikasi `state`/`layers`.
+- **Keputusan:**
+  - Gateway dipecah menjadi `F03` (auth + proxy + audit) dan `F04` (antrean, rate limit, telemetri); fitur baru `F06` (bank soal evaluasi kalibrasi vs held-out, dibekukan sebelum tuning) dan `F08` (prompt builder, klien chat, guard).
+  - Setiap fitur lintas proses (`F02`, `F03`, `F04`, `F07`, `F08`, `F09`, `F10`, `F12`) memiliki Layer 3 terhadap proses nyata; Layer 2 `F09` memakai server palsu deterministik, keacakan 503 hanya diuji di Layer 3.
+  - `manage.py demo-check` memakai registri skenario yang bertambah per fitur.
+  - Bundle UI hasil build di-commit agar penguji tidak membutuhkan Node.
+  - Aturan state machine dipindah ke `scripts/feature_state.py` (validasi skema, `activate`, `check-verifiable`, `mark-passing`), dipakai oleh `activate-feature.sh`, `verify-feature.sh`, dan `clean-state-check.sh`. Layer memakai `$PY` yang diekspor gerbang dan menyertakan `ruff check` di Layer 1.
+- **Alasan:** Status `passing` harus berarti perilaku runtime nyata sudah terbukti, bukan sekadar mock lulus; aturan WIP=1 dan "no skipping states" di `AGENTS.md` kini ditegakkan otomatis, dan evidence mencatat dengan jujur apakah pengujian dilakukan pada tree bersih atau perubahan yang belum di-commit.

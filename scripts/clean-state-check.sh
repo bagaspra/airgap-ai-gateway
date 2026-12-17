@@ -38,17 +38,7 @@ else
 fi
 
 echo "[3/5] Checking feature_list.json & WIP<=1 invariant..."
-"$PY" -c "
-import json, pathlib, sys
-data = json.loads(pathlib.Path('feature_list.json').read_text(encoding='utf-8'))
-features = data.get('features', [])
-if not features:
-    sys.exit('FAIL: feature_list.json has 0 features')
-active = [f['id'] for f in features if f.get('state') == 'active']
-if len(active) > 1:
-    sys.exit(f'FAIL: WIP=1 violated, multiple active features: {active}')
-print(f'  OK: {len(features)} features tracked, active={active}')
-"
+"$PY" scripts/feature_state.py validate
 
 echo "[4/5] Checking for leftover debug artifacts..."
 LEFTOVERS="$(find . -maxdepth 3 \

@@ -1,6 +1,6 @@
 # Sprint Contract Template
 
-Use this pre-feature contract before implementing complex or cross-component features (`F01`–`F10`).
+Use this pre-feature contract before implementing complex or cross-component features (`F01`–`F13`).
 
 ## Sprint Overview
 
