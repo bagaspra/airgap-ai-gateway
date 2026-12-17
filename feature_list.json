@@ -248,13 +248,13 @@
       "name": "Document Assistant Service (:8001) with Indicator Intent Routing",
       "description": "Assemble src/assistant/app.py on :8001: Q&A (F08), indicator questions answered from calculator output (F09) instead of the LLM, re-index, governance registry view, outbox sync/status, server-side gateway 401 probe, and static UI hosting.",
       "behavior": "Questions mentioning an indicator code or 'capaian' return the calculator value with its status and sources, never an LLM-generated number; the server-side probe reports 401 without key and 200 with key without exposing app_dokumen to the browser; re-index picks up new files as perlu_review.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F04",
         "F08",
         "F09"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T13:53:42Z on working tree on top of a5ff74d (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

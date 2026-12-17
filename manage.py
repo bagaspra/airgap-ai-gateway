@@ -513,7 +513,53 @@ def stop_all_services(
                     flush=True,
                 )
         remove_pid(name, root)
+    runtime_keys = run_path / "runtime_api_keys.yaml"
+    if runtime_keys.is_file():
+        runtime_keys.unlink(missing_ok=True)
     return stopped
+
+
+def _prepare_runtime_auth_env(
+    settings: AppSettings,
+    *,
+    root: Path,
+    inference_only: bool,
+    env: dict[str, str] | None,
+) -> dict[str, str] | None:
+    """Provision an ephemeral SHA-256 runtime key in `var/run/` when no key is configured.
+
+    Never mutates tracked `config/api_keys.yaml` and never writes the plaintext key to disk;
+    the raw key is passed solely via child process environment to `:8001`.
+    """
+    merged = dict(env) if env is not None else {}
+    existing_key = (
+        merged.get("APP_DOKUMEN_API_KEY")
+        or os.environ.get("APP_DOKUMEN_API_KEY")
+        or settings.app_dokumen_api_key
+    ).strip()
+    explicit_keys_path = (
+        merged.get("GATEWAY_API_KEYS_PATH")
+        or os.environ.get("GATEWAY_API_KEYS_PATH")
+        or settings.gateway_api_keys_path
+    ).strip()
+    if (
+        inference_only
+        or existing_key
+        or explicit_keys_path
+        or not (root / "src" / "gateway" / "app.py").is_file()
+    ):
+        return env
+
+    from src.common.auth import register_or_rotate_key
+
+    runtime_keys = pid_dir(root) / "runtime_api_keys.yaml"
+    runtime_keys.parent.mkdir(parents=True, exist_ok=True)
+    if runtime_keys.is_file():
+        runtime_keys.unlink(missing_ok=True)
+    raw_key, _digest, _revoked = register_or_rotate_key(runtime_keys, "app_dokumen")
+    merged["GATEWAY_API_KEYS_PATH"] = str(runtime_keys)
+    merged["APP_DOKUMEN_API_KEY"] = raw_key
+    return merged
 
 
 def start_services(
@@ -532,12 +578,15 @@ def start_services(
     )
     # Preflight BEFORE spawning so an occupied port from a previous session is never killed
     preflight_check_ports(specs, root=root)
+    effective_env = _prepare_runtime_auth_env(
+        settings, root=root, inference_only=inference_only, env=env
+    )
 
     spawned_this_run: list[tuple[ServiceSpec, int]] = []
     try:
         for spec in specs:
             print(f"[manage] Starting {spec.name} on {spec.host}:{spec.port}...", flush=True)
-            proc = spawn_service(spec, root=root, env=env)
+            proc = spawn_service(spec, root=root, env=effective_env)
             spawned_this_run.append((spec, proc.pid))
             wait_for_health(spec, proc=proc, timeout_sec=health_timeout)
             print(f"[manage] READY {spec.name} (pid={proc.pid})", flush=True)
@@ -740,6 +789,76 @@ def _outbox_sync_scenario() -> DemoScenarioFn:
     return _check
 
 
+def _assistant_security_probe_scenario() -> DemoScenarioFn:
+    def _check(settings: AppSettings, _root: Path) -> DemoScenarioResult:
+        url = f"http://{settings.assistant_host}:{settings.assistant_port}/api/security/probe"
+        try:
+            with httpx.Client(timeout=10.0, trust_env=False) as client:
+                resp = client.post(url)
+            if resp.status_code != 200:
+                return DemoScenarioResult(
+                    name="assistant_security_probe",
+                    passed=False,
+                    detail=f"HTTP {resp.status_code} ({url})",
+                )
+            data = resp.json()
+            ok = bool(data.get("all_passed"))
+            probes = data.get("probes") or {}
+            return DemoScenarioResult(
+                name="assistant_security_probe",
+                passed=ok,
+                detail=(
+                    f"no_key={probes.get('without_key', {}).get('status_code')}, "
+                    f"bad_key={probes.get('invalid_key', {}).get('status_code')}, "
+                    f"valid_key={probes.get('valid_server_key', {}).get('status_code')}"
+                ),
+            )
+        except Exception as exc:
+            return DemoScenarioResult(
+                name="assistant_security_probe", passed=False, detail=str(exc)
+            )
+
+    return _check
+
+
+def _assistant_indicator_routing_scenario() -> DemoScenarioFn:
+    def _check(settings: AppSettings, _root: Path) -> DemoScenarioResult:
+        url = f"http://{settings.assistant_host}:{settings.assistant_port}/api/ask"
+        try:
+            with httpx.Client(timeout=10.0, trust_env=False) as client:
+                resp = client.post(
+                    url,
+                    json={
+                        "question": "Berapa capaian indikator I1 dan I2 berdasarkan data indikator.csv saat ini?"
+                    },
+                )
+            if resp.status_code != 200:
+                return DemoScenarioResult(
+                    name="assistant_indicator_routing",
+                    passed=False,
+                    detail=f"HTTP {resp.status_code} ({url})",
+                )
+            data = resp.json()
+            text = str(data.get("jawaban", ""))
+            ok = (
+                data.get("route") == "calculator"
+                and data.get("llm_called") is False
+                and "96.47" in text
+                and "128.89" in text
+            )
+            return DemoScenarioResult(
+                name="assistant_indicator_routing",
+                passed=ok,
+                detail=f"route={data.get('route')}, llm_called={data.get('llm_called')}",
+            )
+        except Exception as exc:
+            return DemoScenarioResult(
+                name="assistant_indicator_routing", passed=False, detail=str(exc)
+            )
+
+    return _check
+
+
 def register_default_health_scenarios(settings: AppSettings, root: Path = PROJECT_ROOT) -> None:
     """Register baseline F02 health check scenarios (and any available higher-layer services)."""
     internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
@@ -790,6 +909,14 @@ def register_default_health_scenarios(settings: AppSettings, root: Path = PROJEC
                 f"http://{settings.assistant_host}:{settings.assistant_port}/health",
                 {},
             ),
+        )
+        register_demo_scenario(
+            "assistant_security_probe",
+            _assistant_security_probe_scenario(),
+        )
+        register_demo_scenario(
+            "assistant_indicator_routing",
+            _assistant_indicator_routing_scenario(),
         )
 
 
@@ -876,7 +1003,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "demo-check":
-        results = run_demo_checks(settings, PROJECT_ROOT)
+        started_by_check = False
+        if not is_port_in_use(settings.llama_chat_host, settings.llama_chat_port):
+            assets = load_assets_config()
+            print(
+                "[manage] Stack not running; starting all services for demo-check...",
+                flush=True,
+            )
+            try:
+                start_services(settings, assets, root=PROJECT_ROOT)
+                started_by_check = True
+            except RuntimeError as exc:
+                print(f"[manage] ERROR starting stack: {exc}", file=sys.stderr, flush=True)
+                return 1
+        try:
+            results = run_demo_checks(settings, PROJECT_ROOT)
+        finally:
+            if started_by_check:
+                stop_all_services(root=PROJECT_ROOT, settings=settings)
         all_ok = True
         for res in results:
             tag = "PASS" if res.passed else "FAIL"

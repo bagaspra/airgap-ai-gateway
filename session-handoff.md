@@ -1,28 +1,26 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-17T21:47:00+08:00
-- **Current Objective:** `F09` verified and passing (`VCR = 9/9`, `48 passed`); next session activates `F10` (Document Assistant Service `:8001` with Indicator Intent Routing).
+- **Last Updated:** 2026-12-17T21:54:00+08:00
+- **Current Objective:** `F10` verified and passing (`VCR = 10/10`, `53 passed`, `9/9` `demo-check` scenarios); next session activates `F11` (Offline Operational Console UI).
 
 ## Completed This Session
-- Implemented and verified `F09`:
-  - `src/assistant/calculator.py` (pure `Decimal` + `ROUND_HALF_UP`, atomic `reports/hasil_indikator.json`)
-  - `src/assistant/outbox.py` (`var/outbox.sqlite`, business `Idempotency-Key`, jitter backoff, `4xx` fail-fast, `GET :8099/` restart reconciliation)
-  - Added `manage.py sync [--resume]` and registered `outbox_idempotent_sync` in `manage.py demo-check`
-  - `tests/test_calculator_outbox.py` (`4 passed`) and `tests/e2e/test_outbox_live.py` (`1 passed in 2.73s` against real `data/api_tiruan.py`)
+- Implemented and verified `F10`:
+  - `src/assistant/app.py` (`:8001` FastAPI service with deterministic indicator intent routing, governance/re-index, outbox sync, server-side `401`/`200` Gateway probe, telemetry, and static UI mount)
+  - `manage.py` runtime ephemeral SHA-256 key auto-provisioning (`var/run/runtime_api_keys.yaml`) + 2 new `demo-check` scenarios (`assistant_security_probe`, `assistant_indicator_routing`)
+  - `tests/test_assistant_api.py` (`4 passed`) and `tests/e2e/test_assistant_stack.py` (`1 passed in 18.70s` across all 5 processes) + `manage.py demo-check` (`9/9 PASS`)
 
 ## Files Modified
-- `src/assistant/calculator.py`, `src/assistant/outbox.py`, `manage.py`
-- `reports/hasil_indikator.json`
-- `tests/test_calculator_outbox.py`, `tests/e2e/test_outbox_live.py`
+- `src/assistant/app.py`, `manage.py`
+- `tests/test_assistant_api.py`, `tests/e2e/test_assistant_stack.py`
 - `feature_list.json`, `PROGRESS.md`, `session-handoff.md`, `docs/quality-document.md`
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F09` -> `[VERIFIED] F09 -> passing` (Layer 1 + Layer 2 `4 passed` + Layer 3 `1 passed in 2.73s`).
+- `bash scripts/verify-feature.sh F10` -> `[VERIFIED] F10 -> passing` (Layer 1 + Layer 2 `4 passed` + Layer 3 `1 passed` + `manage.py demo-check` `9/9 PASS`).
 
 ## Blockers
 - None.
 
 ## Next Session / Recommended Next Step
 1. Run `./init.sh` to confirm green baseline.
-2. `bash scripts/activate-feature.sh F10`.
-3. Assemble `src/assistant/app.py` (`:8001`) with deterministic indicator intent routing, governance/re-index, outbox sync, server-side gateway `401` probe, and full-stack E2E (`tests/test_assistant_api.py`, `tests/e2e/test_assistant_stack.py`, `manage.py demo-check`).
+2. `bash scripts/activate-feature.sh F11`.
+3. Build `frontend/` (Vite + React + Tailwind + shadcn, `0% CDN`, local Geist `.woff2` + `better-icons` `lucide:*` SVGs) per `DESIGN.md` & `impeccable`, compile into `src/assistant/static/`, run `impeccable detect frontend/src`, and verify with `tests/test_ui_static.py`.

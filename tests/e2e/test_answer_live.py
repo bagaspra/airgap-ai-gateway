@@ -38,7 +38,10 @@ def test_live_grounded_answer_pipeline_json_schema_citations_and_demo_check(
             variant="vulkan",
             inference_only=False,
             health_timeout=90.0,
-            env={"GATEWAY_API_KEYS_PATH": str(temp_keys_file)},
+            env={
+                "GATEWAY_API_KEYS_PATH": str(temp_keys_file),
+                "APP_DOKUMEN_API_KEY": app_key,
+            },
         )
 
         gateway_url = f"http://{settings.gateway_host}:{settings.gateway_port}"
