@@ -59,12 +59,12 @@
       "name": "Gateway Core: Auth, OpenAI-Compatible Proxy & Privacy Audit (:8000)",
       "description": "Build the FastAPI gateway on :8000 with Bearer hash auth (401 + WWW-Authenticate), public /health, and proxy routes /v1/chat/completions (JSON + SSE pass-through), /v1/embeddings, /v1/models to loopback :8081/:8082 only. Write prompt-free logs/gateway_audit.jsonl.",
       "behavior": "Missing or invalid keys receive 401 without the attempted key being logged; valid app keys proxy strictly to the hardcoded loopback allowlist; SSE chunks are forwarded unchanged; each request appends app name, endpoint, status, token counts, and latency to gateway_audit.jsonl, never prompt or response text.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F01",
         "F02"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T12:36:46Z on working tree on top of 17852a7 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

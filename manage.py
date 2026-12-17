@@ -452,6 +452,33 @@ def _health_check_scenario(name: str, url: str, headers: dict[str, str]) -> Demo
     return _runner
 
 
+def _gateway_401_probe_scenario() -> DemoScenarioFn:
+    def _probe(settings: AppSettings, _root: Path) -> DemoScenarioResult:
+        base = f"http://{settings.gateway_host}:{settings.gateway_port}"
+        try:
+            with httpx.Client(timeout=3.0, trust_env=False) as client:
+                r1 = client.post(f"{base}/v1/chat/completions", json={"messages": []})
+                r2 = client.get(
+                    f"{base}/v1/models",
+                    headers={"Authorization": "Bearer invalid-demo-key"},
+                )
+            if r1.status_code == 401 and r2.status_code == 401:
+                return DemoScenarioResult(
+                    name="gateway_auth_401",
+                    passed=True,
+                    detail="Missing & invalid Bearer keys rejected with 401",
+                )
+            return DemoScenarioResult(
+                name="gateway_auth_401",
+                passed=False,
+                detail=f"Expected 401/401, got {r1.status_code}/{r2.status_code}",
+            )
+        except httpx.HTTPError as exc:
+            return DemoScenarioResult(name="gateway_auth_401", passed=False, detail=str(exc))
+
+    return _probe
+
+
 def register_default_health_scenarios(settings: AppSettings, root: Path = PROJECT_ROOT) -> None:
     """Register baseline F02 health check scenarios (and any available higher-layer services)."""
     internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
@@ -479,6 +506,10 @@ def register_default_health_scenarios(settings: AppSettings, root: Path = PROJEC
                 f"http://{settings.gateway_host}:{settings.gateway_port}/health",
                 {},
             ),
+        )
+        register_demo_scenario(
+            "gateway_auth_401",
+            _gateway_401_probe_scenario(),
         )
     if (root / "src" / "assistant" / "app.py").is_file():
         register_demo_scenario(
