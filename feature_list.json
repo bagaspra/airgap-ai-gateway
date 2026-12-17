@@ -330,12 +330,12 @@
       "name": "Two-Page Brief, PDF, README & Final Demo Gate",
       "description": "Author docs/penjelasan_2_halaman.md (Page 1 technical: model/hardware/license rationale, RAG vs long-context vs fine-tuning, security & monitoring; Page 2 leadership: benefits, risks, cost/timeline for a 30-person office, prerequisites, non-promises), render docs/Penjelasan_AI_Pribadi_2Halaman.pdf, and finalize README.md (offline runbook, assumptions such as periode/revisi, AI tool disclosure, unimplemented items).",
       "behavior": "PDF renders to exactly 2 pages, README covers every submission requirement honestly, and manage.py demo-check passes all registered air-gapped interview scenarios.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F11",
         "F12"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T15:38:46Z on working tree on top of 772f878 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Deliverable Presence & PDF Page Count",

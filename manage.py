@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -556,6 +557,11 @@ def _prepare_runtime_auth_env(
     runtime_keys.parent.mkdir(parents=True, exist_ok=True)
     if runtime_keys.is_file():
         runtime_keys.unlink(missing_ok=True)
+    # Carry over hashes registered via scripts/new_key.py (e.g. penguji_demo) so other office
+    # apps keep working; only the app_dokumen entry is rotated to the ephemeral runtime key.
+    tracked_keys = root / "config" / "api_keys.yaml"
+    if tracked_keys.is_file():
+        shutil.copyfile(tracked_keys, runtime_keys)
     raw_key, _digest, _revoked = register_or_rotate_key(runtime_keys, "app_dokumen")
     merged["GATEWAY_API_KEYS_PATH"] = str(runtime_keys)
     merged["APP_DOKUMEN_API_KEY"] = raw_key

@@ -1,33 +1,27 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-17T22:35:00+08:00
-- **Current Objective:** `F12` (Hardware Benchmark & Honest Held-Out Evaluation) is `passing`; ready to activate the final feature `F13` (Two-Page Brief, PDF, README & Final Demo Gate).
+- **Last Updated:** 2026-12-17T23:40:00+08:00
+- **Current Objective:** All 13 features (`F01`–`F13`) are `passing`. Submission package is complete; remaining work is the user's own review and sending the email to `hrd@tata.id` before 20 Dec 2026 23:59 WIB.
 
 ## Current State
-- **Last commit:** pending F12 commit on top of `0006df6` | `clean-state-check.sh`: running before commit
-- **Active Feature:** None (`WIP=0`, `F01`–`F12` are `passing`, `F13` is `not_started`)
-- **Test Status:** `58 passed` across unit & live E2E suites | `VCR = 12/12` (`1.00`)
-
-## In Progress
-- Nothing active. Ready to start `F13`.
+- **Last commit:** pending F13 commit on top of `772f878`
+- **Active Feature:** None (`WIP=0`, `F01`–`F13` are `passing`)
+- **Test Status:** `62 passed` (unit + live E2E) | `manage.py demo-check` `9/9 PASS` | `VCR = 13/13` (`1.00`)
 
 ## What Changed Recently
-- **Completed `F12`**:
-  - Implemented `scripts/benchmark.py` (with `llama_exe_override` support in `manage.py` so CPU `-ngl 0` and Vulkan iGPU run cleanly on the pinned `b13413` binary) and generated `reports/benchmark.json` with full hardware/model/SHA-256 provenance:
-    - CPU (`-ngl 0`): total RSS `4763.93 MB`, TTFT p50 `564.71 ms`, latency p50 `9566.18 ms`.
-    - Vulkan (`AMD Radeon 780M`): total RSS `2952.17 MB`, TTFT p50 `265.19 ms`, latency p50 `3808.54 ms`.
-  - Implemented `scripts/run_evaluation.py` evaluating all 14 frozen `held_out` questions from `eval/questions.yaml` using unchanged thresholds from `reports/retrieval_calibration.json` (`tau_dense=0.5106`, `tau_bm25=0.5`, `rrf_k=60`), generating `reports/evaluation.json` and `docs/hasil_uji_pertanyaan.md` (**9/14 passed, 5 failed — reported honestly without hiding failures**).
-  - Added `tests/test_evaluation_report.py` (`2 passed`) and `tests/e2e/test_offline_stack.py` (`1 passed in 18.39s` with `HF_HUB_OFFLINE=1`).
+- **Completed `F13`**:
+  - `docs/penjelasan_2_halaman.md` (page 1 technical: model/hardware/license, RAG vs long-context vs fine-tuning, security, monitoring; page 2 leadership: benefits, risks, cost/timeline for 30 people, prerequisites, non-promises).
+  - `scripts/render_brief_pdf.py` renders it to `docs/Penjelasan_AI_Pribadi_2Halaman.pdf`: exactly 2 A4 pages, no shrink needed (scales `[1.0, 1.0]`), refuses to write if content would shrink below 80%.
+  - `README.md`: offline runbook, curl examples, architecture, assumptions (`periode`/`revisi`, I1 target, I3–I5, D04), AI-tool disclosure, honest "belum sempat" list (incl. 5/14 eval failures).
+  - `manage.py`: runtime key provisioning now carries over hashes from `config/api_keys.yaml` so keys made with `scripts/new_key.py` (e.g. `penguji_demo`) still work when `.env` is absent.
+  - `tests/test_deliverables.py` (`4 passed`).
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F12`:
-  - Layer 1 (`check-arch.sh`, `ruff check`, `compileall`): PASSED (`8` rules, `0` violations).
-  - Layer 2 (`pytest tests/test_evaluation_report.py -q`): `2 passed in 0.13s`.
-  - Layer 3 (`pytest tests/e2e/test_offline_stack.py -q`): `1 passed in 18.39s`.
-  - `F12` transitioned to `state="passing"`.
+- `bash scripts/verify-feature.sh F13`: Layer 1 `4 passed`; Layer 2 `clean-state-check.sh` (`62 passed`); Layer 3 `manage.py demo-check` `9/9 PASS`.
 
 ## Blockers
 - None.
 
 ## Next Steps
-- **Recommended Next Step:** `bash scripts/activate-feature.sh F13`, author `docs/penjelasan_2_halaman.md`, render exact 2-page `docs/Penjelasan_AI_Pribadi_2Halaman.pdf`, finalize `README.md`, add `tests/test_deliverables.py`, and pass `verify-feature.sh F13` + `manage.py demo-check`.
+- User reviews README "Pemakaian alat bantu AI" wording and the cost estimates in the brief, then zips/pushes the repo and emails `hrd@tata.id` with CV.
+- Optional improvements (documented in README): fix HELD-07/08 (short D04 memo below threshold), multi-source citation for HELD-01/06.
