@@ -220,11 +220,11 @@
       "name": "Deterministic Indicator Calculator & SQLite Outbox Sync",
       "description": "Implement src/assistant/calculator.py (pure Decimal, ROUND_HALF_UP only at payload serialization, driven by indicator_rules.yaml) and outbox.py (var/outbox.sqlite, business Idempotency-Key sha256('tata-indikator:{periode}:{kode}:rev{revisi}') stored before first send, exponential backoff + full jitter on 503/timeout/connection error, fail-fast on 400/422, rows stay pending after exhausted retries, sync --resume, and GET :8099/ reconciliation that re-sends rows marked sent but missing after an api_tiruan restart).",
       "behavior": "I1=96.47 (D02 target 85, not D01 80), I2=128.89 (uncapped), I3=null 'rumus belum disahkan' with nilai_dasar 1.3 kept in reports/hasil_indikator.json, I4=null 'belum ada data', I5=null 'tidak valid'; repeated syncs against real api_tiruan.py converge to exactly 5 unique entries; restarting api_tiruan.py then syncing restores all 5 without duplicates.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F01"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T13:46:29Z on working tree on top of de89a44 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

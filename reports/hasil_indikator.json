@@ -1,0 +1,91 @@
+{
+  "periode": "2026",
+  "revisi": 1,
+  "cap_100": false,
+  "indikator": [
+    {
+      "kode": "I1",
+      "pembilang": 164000.0,
+      "penyebut": 200000.0,
+      "satuan": "persen",
+      "arah": "naik",
+      "rumus_disahkan": true,
+      "nilai_dasar": 82.0,
+      "target_berlaku": 85.0,
+      "capaian": 96.47,
+      "status": "terhitung",
+      "sumber": [
+        "indikator.csv",
+        "D02_pedoman_2026.md",
+        "D03_definisi.md"
+      ]
+    },
+    {
+      "kode": "I2",
+      "pembilang": 58.0,
+      "penyebut": 150.0,
+      "satuan": "persen",
+      "arah": "naik",
+      "rumus_disahkan": true,
+      "nilai_dasar": 38.67,
+      "target_berlaku": 30.0,
+      "capaian": 128.89,
+      "status": "terhitung",
+      "sumber": [
+        "indikator.csv",
+        "D02_pedoman_2026.md",
+        "D03_definisi.md"
+      ]
+    },
+    {
+      "kode": "I3",
+      "pembilang": 260.0,
+      "penyebut": 200000.0,
+      "satuan": "per_1000",
+      "arah": "turun",
+      "rumus_disahkan": false,
+      "nilai_dasar": 1.3,
+      "target_berlaku": 1.0,
+      "capaian": null,
+      "status": "rumus belum disahkan",
+      "sumber": [
+        "indikator.csv",
+        "D03_definisi.md"
+      ]
+    },
+    {
+      "kode": "I4",
+      "pembilang": null,
+      "penyebut": 420.0,
+      "satuan": "persen",
+      "arah": "naik",
+      "rumus_disahkan": true,
+      "nilai_dasar": null,
+      "target_berlaku": 85.0,
+      "capaian": null,
+      "status": "belum ada data",
+      "sumber": [
+        "indikator.csv",
+        "D02_pedoman_2026.md",
+        "D03_definisi.md"
+      ]
+    },
+    {
+      "kode": "I5",
+      "pembilang": 0.0,
+      "penyebut": 0.0,
+      "satuan": "persen",
+      "arah": "naik",
+      "rumus_disahkan": true,
+      "nilai_dasar": null,
+      "target_berlaku": 30.0,
+      "capaian": null,
+      "status": "tidak valid",
+      "sumber": [
+        "indikator.csv",
+        "D02_pedoman_2026.md",
+        "D03_definisi.md"
+      ]
+    }
+  ]
+}

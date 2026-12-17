@@ -309,7 +309,10 @@ def build_service_specs(
         )
 
     mock_script = root / "data" / "api_tiruan.py"
-    if mock_script.is_file() and (root / "src" / "assistant" / "app.py").is_file():
+    if mock_script.is_file() and (
+        (root / "src" / "assistant" / "outbox.py").is_file()
+        or (root / "src" / "assistant" / "app.py").is_file()
+    ):
         specs.append(
             ServiceSpec(
                 name="api_tiruan",
@@ -694,6 +697,49 @@ def _grounded_citation_scenario() -> DemoScenarioFn:
     return _check
 
 
+def _outbox_sync_scenario() -> DemoScenarioFn:
+    def _check(_settings: AppSettings, root: Path) -> DemoScenarioResult:
+        try:
+            from src.assistant.calculator import calculate_indicators, write_indicator_report
+            from src.assistant.outbox import DEFAULT_API_TIRUAN_URL, OutboxStore, sync_outbox
+
+            report = calculate_indicators(
+                csv_path=root / "data" / "indikator.csv",
+                rules_path=root / "config" / "indicator_rules.yaml",
+            )
+            write_indicator_report(report, root / "reports" / "hasil_indikator.json")
+            store = OutboxStore(root / "var" / "outbox.sqlite")
+            store.enqueue_report(report)
+
+            # Sync twice to verify idempotency and exact 5-row convergence on :8099
+            sync_outbox(store, api_base_url=DEFAULT_API_TIRUAN_URL)
+            summary = sync_outbox(store, api_base_url=DEFAULT_API_TIRUAN_URL)
+
+            expected_codes = ["I1", "I2", "I3", "I4", "I5"]
+            ok = (
+                summary.sent_count == 5
+                and summary.pending_count == 0
+                and summary.failed_count == 0
+                and summary.remote_count == 5
+                and summary.remote_codes == expected_codes
+            )
+            return DemoScenarioResult(
+                name="outbox_idempotent_sync",
+                passed=ok,
+                detail=(
+                    f"sent={summary.sent_count}, pending={summary.pending_count}, "
+                    f"failed={summary.failed_count}, remote={summary.remote_count} "
+                    f"({summary.remote_codes})"
+                ),
+            )
+        except Exception as exc:
+            return DemoScenarioResult(
+                name="outbox_idempotent_sync", passed=False, detail=str(exc)
+            )
+
+    return _check
+
+
 def register_default_health_scenarios(settings: AppSettings, root: Path = PROJECT_ROOT) -> None:
     """Register baseline F02 health check scenarios (and any available higher-layer services)."""
     internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
@@ -731,6 +777,11 @@ def register_default_health_scenarios(settings: AppSettings, root: Path = PROJEC
                 "grounded_citation_guard",
                 _grounded_citation_scenario(),
             )
+    if (root / "src" / "assistant" / "outbox.py").is_file():
+        register_demo_scenario(
+            "outbox_idempotent_sync",
+            _outbox_sync_scenario(),
+        )
     if (root / "src" / "assistant" / "app.py").is_file():
         register_demo_scenario(
             "health_assistant",
@@ -765,6 +816,21 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stop", help="Stop all running services and clean PID files.")
     sub.add_parser("status", help="Show running status, PID, and port binding for services.")
     sub.add_parser("demo-check", help="Run all registered offline interview demo scenarios.")
+
+    p_sync = sub.add_parser(
+        "sync",
+        help="Calculate indicators deterministically and sync SQLite outbox to api_tiruan (:8099).",
+    )
+    p_sync.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume pending/reconciled outbox rows without recalculating CSV.",
+    )
+    p_sync.add_argument(
+        "--api-url",
+        default="http://127.0.0.1:8099",
+        help="Target api_tiruan base URL (default: http://127.0.0.1:8099).",
+    )
     return parser
 
 
@@ -818,6 +884,36 @@ def main(argv: list[str] | None = None) -> int:
             if not res.passed:
                 all_ok = False
         return 0 if all_ok else 1
+
+    if args.command == "sync":
+        from src.assistant.calculator import calculate_indicators, write_indicator_report
+        from src.assistant.outbox import OutboxStore, sync_outbox
+
+        store = OutboxStore(PROJECT_ROOT / "var" / "outbox.sqlite")
+        if not args.resume:
+            report = calculate_indicators(
+                csv_path=PROJECT_ROOT / "data" / "indikator.csv",
+                rules_path=PROJECT_ROOT / "config" / "indicator_rules.yaml",
+            )
+            report_path = write_indicator_report(
+                report, PROJECT_ROOT / "reports" / "hasil_indikator.json"
+            )
+            store.enqueue_report(report)
+            print(f"[manage] Wrote indicator report: {report_path}")
+
+        summary = sync_outbox(store, api_base_url=args.api_url)
+        for row in summary.rows:
+            payload = row.payload_dict()
+            print(
+                f"{row.kode:4s} | status={payload['status']:21s} | capaian={str(payload['capaian']):>7s} "
+                f"| outbox={row.status:7s} | attempts={row.attempts} | key={row.idempotency_key[:12]}..."
+            )
+        print(
+            f"[manage] Sync summary: sent={summary.sent_count}, pending={summary.pending_count}, "
+            f"failed={summary.failed_count}, remote={summary.remote_count}, "
+            f"requeued={summary.requeued_from_reconciliation}"
+        )
+        return 0 if (summary.pending_count == 0 and summary.failed_count == 0) else 1
 
     return 1
 
