@@ -92,6 +92,19 @@
       "what": "An API key environment variable was referenced in frontend code.",
       "why": "Revisi 2 Architecture requires :8001 to hold app_dokumen credentials strictly server-side so secrets never leak to the browser.",
       "fix": "Route browser requests through FastAPI :8001 server endpoints instead of embedding Gateway keys in frontend bundles."
+    },
+    {
+      "id": "ARCH-008",
+      "description": "Repo-root orchestrator (manage.py) must resolve PROJECT_ROOT via .parent, never .parent.parent.",
+      "check": {
+        "path": "manage.py",
+        "extensions": [".py"],
+        "forbidden_regex": "Path\\(__file__\\)\\.resolve\\(\\)\\.parent\\.parent"
+      },
+      "expect": "zero_matches",
+      "what": "manage.py climbed two parent directories above __file__, escaping the repository root.",
+      "why": "manage.py lives at the repository root (unlike scripts/*.py); .parent.parent points to the parent folder of the repo and breaks CLI startup.",
+      "fix": "Use `Path(__file__).resolve().parent` in root-level entrypoints."
     }
   ]
 }

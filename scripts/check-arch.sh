@@ -33,14 +33,15 @@ for rule in rules:
     exts = set(check.get('extensions', []))
     only_files = set(check.get('files', []))
     pattern = re.compile(check['forbidden_regex'], re.MULTILINE)
-    for file_path in base.rglob('*'):
+    candidates = [base] if base.is_file() else base.rglob('*')
+    for file_path in candidates:
         if not file_path.is_file():
             continue
         if only_files and file_path.name not in only_files:
             continue
         if exts and file_path.suffix not in exts:
             continue
-        if any(part in {'.venv', 'venv', 'node_modules', 'dist', '__pycache__'} for part in file_path.parts):
+        if any(part in {'.git', '.venv', 'venv', 'node_modules', 'dist', '__pycache__', 'bin', 'models', 'var'} for part in file_path.parts):
             continue
         content = file_path.read_text(encoding='utf-8', errors='ignore')
         match = pattern.search(content)

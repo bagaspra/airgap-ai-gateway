@@ -2,11 +2,13 @@
 
 Downloads pinned `llama-server` binaries (`vulkan` and/or `cpu`) and GGUF models
 (`Qwen3-4B-Instruct-2507` Apache-2.0, `bge-m3` MIT) declared in `config/assets.yaml`.
-Refuses and aborts on any SHA-256 mismatch. Supports HTTP Range resume for large
-GGUF downloads on slow links.
+Refuses and aborts on any SHA-256 mismatch (both for pre-existing local files and
+freshly downloaded files unless `--force-redownload` is explicitly passed).
+Supports HTTP Range resume for large GGUF downloads on slow links.
 
 Usage:
     python scripts/setup_assets.py --variant vulkan
+    python scripts/setup_assets.py --variant cpu --skip-models
     python scripts/setup_assets.py --verify-only
 """
 
@@ -14,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -62,8 +63,14 @@ def download_with_resume(
     expected_size: int | None = None,
     *,
     client: httpx.Client | None = None,
+    force_redownload: bool = False,
 ) -> Path:
-    """Download `url` to `dest_path` (resuming `.part` if present) and verify SHA-256."""
+    """Download `url` to `dest_path` (resuming `.part` if present) and verify SHA-256.
+
+    If `dest_path` already exists on disk, its SHA-256 is verified immediately.
+    On mismatch, raises `ChecksumMismatchError` without deleting the file unless
+    `force_redownload=True` is explicitly passed.
+    """
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     if dest_path.is_file():
         try:
@@ -71,7 +78,12 @@ def download_with_resume(
             print(f"[setup_assets] OK (cached): {dest_path.name}")
             return dest_path
         except ChecksumMismatchError:
-            print(f"[setup_assets] Cached file {dest_path.name} failed SHA-256; re-downloading.")
+            if not force_redownload:
+                raise
+            print(
+                f"[setup_assets] Cached file {dest_path.name} failed SHA-256; "
+                "--force-redownload enabled, removing and re-downloading."
+            )
             dest_path.unlink()
 
     part_path = dest_path.with_suffix(dest_path.suffix + ".part")
@@ -126,12 +138,13 @@ def download_with_resume(
 def extract_zip_archive(archive_path: Path, target_dir: Path, executable_name: str) -> Path:
     """Safely extract `archive_path` into `target_dir` and return path to `executable_name`."""
     target_dir.mkdir(parents=True, exist_ok=True)
+    resolved_target = target_dir.resolve()
     with zipfile.ZipFile(archive_path, "r") as zf:
         for member in zf.infolist():
-            dest = (target_dir / member.filename).resolve()
-            if not str(dest).startswith(str(target_dir.resolve())):
+            dest = (resolved_target / member.filename).resolve()
+            if not dest.is_relative_to(resolved_target):
                 raise ValueError(f"Unsafe zip path traversal entry: {member.filename}")
-        zf.extractall(target_dir)
+        zf.extractall(resolved_target)
 
     exe_path = target_dir / executable_name
     if not exe_path.is_file():
@@ -151,8 +164,10 @@ def provision_assets(
     variant: str = "vulkan",
     verify_only: bool = False,
     skip_models: bool = False,
+    force_redownload: bool = False,
+    client: httpx.Client | None = None,
 ) -> dict[str, Path]:
-    """Download/verify pinned binaries and models; returns resolved paths."""
+    """Download/verify pinned binaries and models into isolated variant dirs; returns paths."""
     resolved: dict[str, Path] = {}
     selected_variants = list(assets.binaries.keys()) if variant == "all" else [variant]
     cache_dir = root / "bin" / "_downloads"
@@ -170,20 +185,17 @@ def provision_assets(
             if not exe_path.is_file():
                 raise FileNotFoundError(f"Extracted executable missing: {exe_path}")
         else:
-            download_with_resume(spec.url, archive_path, spec.sha256, spec.size_bytes)
+            download_with_resume(
+                spec.url,
+                archive_path,
+                spec.sha256,
+                spec.size_bytes,
+                client=client,
+                force_redownload=force_redownload,
+            )
             if not exe_path.is_file():
                 exe_path = extract_zip_archive(archive_path, extract_dir, spec.executable)
         resolved[f"bin:{key}"] = exe_path
-
-    # Copy primary variant files to bin/llama-server.exe for convenience if not verify_only
-    primary_key = "vulkan" if "vulkan" in selected_variants else selected_variants[0]
-    primary_dir = (root / assets.binaries[primary_key].extract_dir)
-    if not verify_only and primary_dir.is_dir():
-        top_exe = root / "bin" / assets.binaries[primary_key].executable
-        if not top_exe.is_file():
-            for item in primary_dir.iterdir():
-                if item.is_file():
-                    shutil.copy2(item, root / "bin" / item.name)
 
     if not skip_models:
         for model_key, model_spec in assets.models.items():
@@ -192,7 +204,12 @@ def provision_assets(
                 verify_file_sha256(dest_path, model_spec.sha256)
             else:
                 download_with_resume(
-                    model_spec.url, dest_path, model_spec.sha256, model_spec.size_bytes
+                    model_spec.url,
+                    dest_path,
+                    model_spec.sha256,
+                    model_spec.size_bytes,
+                    client=client,
+                    force_redownload=force_redownload,
                 )
             resolved[f"model:{model_key}"] = dest_path
 
@@ -225,6 +242,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Provision/verify only llama-server binaries.",
     )
+    parser.add_argument(
+        "--force-redownload",
+        action="store_true",
+        help="Delete and re-download cached files that fail SHA-256 verification.",
+    )
     return parser
 
 
@@ -238,6 +260,7 @@ def main(argv: list[str] | None = None) -> int:
         variant=args.variant,
         verify_only=args.verify_only,
         skip_models=args.skip_models,
+        force_redownload=args.force_redownload,
     )
     for name, path in resolved.items():
         print(f"READY {name} -> {path}")

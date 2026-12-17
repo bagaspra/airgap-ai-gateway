@@ -4,19 +4,27 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import socket
 import zipfile
 from pathlib import Path
 
+import httpx
 import pytest
 
 import manage
 from scripts.setup_assets import (
     ChecksumMismatchError,
+    download_with_resume,
     extract_zip_archive,
     verify_file_sha256,
 )
-from src.common.config import load_app_settings, load_assets_config
+from src.common.config import get_project_root, load_app_settings, load_assets_config
+
+
+def test_manage_project_root_matches_repository_root() -> None:
+    assert manage.PROJECT_ROOT == get_project_root()
+    assert (manage.PROJECT_ROOT / "manage.py").is_file()
 
 
 def test_assets_yaml_pins_commercial_licenses_and_sha256() -> None:
@@ -29,7 +37,7 @@ def test_assets_yaml_pins_commercial_licenses_and_sha256() -> None:
     assert "bge-m3" in assets.models["embedding"].filename
 
 
-def test_verify_file_sha256_refuses_mismatch(tmp_path: Path) -> None:
+def test_verify_file_sha256_and_download_with_resume_refuse_mismatch(tmp_path: Path) -> None:
     sample = tmp_path / "model.gguf"
     sample.write_bytes(b"corrupted-payload")
     good_hash = hashlib.sha256(b"expected-payload").hexdigest()
@@ -37,19 +45,55 @@ def test_verify_file_sha256_refuses_mismatch(tmp_path: Path) -> None:
     with pytest.raises(ChecksumMismatchError, match="SHA-256 mismatch"):
         verify_file_sha256(sample, good_hash)
 
-    sample.write_bytes(b"expected-payload")
-    verify_file_sha256(sample, good_hash)
+    # 1. Existing tampered file on disk MUST be refused without silently deleting it
+    with pytest.raises(ChecksumMismatchError, match="SHA-256 mismatch"):
+        download_with_resume(
+            "https://example.invalid/model.gguf",
+            sample,
+            good_hash,
+            force_redownload=False,
+        )
+    assert sample.is_file(), "Tampered local file should not be silently unlinked without --force-redownload"
+
+    # 2. Fresh download whose server bytes mismatch SHA-256 MUST abort and quarantine .bad
+    fresh_dest = tmp_path / "downloaded.gguf"
+    mock_client = httpx.Client(
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, content=b"wrong-server-bytes"))
+    )
+    with pytest.raises(ChecksumMismatchError, match="SHA-256 mismatch"):
+        download_with_resume(
+            "https://example.invalid/downloaded.gguf",
+            fresh_dest,
+            good_hash,
+            client=mock_client,
+        )
+    assert not fresh_dest.exists()
+    assert fresh_dest.with_suffix(".gguf.bad").is_file()
 
 
-def test_extract_zip_archive_blocks_path_traversal(tmp_path: Path) -> None:
-    bad_zip = tmp_path / "evil.zip"
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr("../../outside.txt", "evil")
-    bad_zip.write_bytes(buf.getvalue())
+def test_extract_zip_archive_blocks_path_traversal_and_sibling_prefix(tmp_path: Path) -> None:
+    for evil_member in ("../../outside.txt", "../out_evil/pwn.txt"):
+        bad_zip = tmp_path / "evil.zip"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr(evil_member, "evil")
+        bad_zip.write_bytes(buf.getvalue())
 
-    with pytest.raises(ValueError, match="Unsafe zip path traversal"):
-        extract_zip_archive(bad_zip, tmp_path / "out", "llama-server.exe")
+        with pytest.raises(ValueError, match="Unsafe zip path traversal"):
+            extract_zip_archive(bad_zip, tmp_path / "out", "llama-server.exe")
+
+
+def test_resolve_llama_executable_does_not_cross_fallback_between_variants(tmp_path: Path) -> None:
+    assets = load_assets_config()
+    # Even if bin/vulkan/llama-server.exe and top-level bin/llama-server.exe exist,
+    # requesting variant="cpu" without bin/cpu/llama-server.exe MUST raise FileNotFoundError.
+    (tmp_path / "bin" / "vulkan").mkdir(parents=True)
+    (tmp_path / "bin" / "vulkan" / "llama-server.exe").write_bytes(b"vk")
+    (tmp_path / "bin" / "llama-server.exe").write_bytes(b"vk-top")
+
+    assert manage.resolve_llama_executable(assets, root=tmp_path, variant="vulkan").is_file()
+    with pytest.raises(FileNotFoundError, match="variant='cpu'"):
+        manage.resolve_llama_executable(assets, root=tmp_path, variant="cpu")
 
 
 def test_manage_builds_loopback_offline_specs_and_pid_files(tmp_path: Path) -> None:
@@ -66,6 +110,7 @@ def test_manage_builds_loopback_offline_specs_and_pid_files(tmp_path: Path) -> N
         settings,
         assets,
         root=tmp_path,
+        variant="cpu",
         inference_only=True,
         llama_exe_override=fake_exe,
     )
@@ -77,11 +122,13 @@ def test_manage_builds_loopback_offline_specs_and_pid_files(tmp_path: Path) -> N
     assert "--host" in chat_spec.cmd and "127.0.0.1" in chat_spec.cmd
     assert "--api-key" in chat_spec.cmd
     assert "--metrics" in chat_spec.cmd
+    assert "-ngl" in chat_spec.cmd and "0" in chat_spec.cmd
 
     assert embed_spec.host == "127.0.0.1"
     assert embed_spec.port == 8082
     assert "--embedding" in embed_spec.cmd
-    assert "--api-key" in embed_spec.cmd
+    assert "--batch-size" in embed_spec.cmd and "512" in embed_spec.cmd
+    assert "--ubatch-size" in embed_spec.cmd
 
     pid_path = manage.write_pid("llama_chat", 12345, root=tmp_path)
     assert pid_path == tmp_path / "var" / "run" / "llama_chat.pid"
@@ -90,14 +137,25 @@ def test_manage_builds_loopback_offline_specs_and_pid_files(tmp_path: Path) -> N
     assert manage.read_pid("llama_chat", root=tmp_path) is None
 
 
-def test_spawn_service_refuses_occupied_port(tmp_path: Path) -> None:
+def test_preflight_occupied_port_aborts_without_killing_existing_session_and_pid_reuse_safe(
+    tmp_path: Path,
+) -> None:
+    # Write current pytest PID into llama_chat.pid — process is python/pytest, NOT llama-server!
+    # stop_all_services MUST detect identity mismatch and remove stale .pid WITHOUT killing pytest!
+    manage.write_pid("llama_chat", os.getpid(), root=tmp_path)
+    assert manage.is_managed_service_pid("llama_chat", os.getpid()) is False
+    stopped = manage.stop_all_services(root=tmp_path, settings=load_app_settings(None))
+    assert stopped == []
+    assert manage.read_pid("llama_chat", root=tmp_path) is None
+
+    # Occupied port preflight refuses before spawning
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
         occupied.bind(("127.0.0.1", 0))
         occupied.listen(1)
         port = occupied.getsockname()[1]
 
         spec = manage.ServiceSpec(
-            name="test_svc",
+            name="llama_chat",
             host="127.0.0.1",
             port=port,
             cmd=["python", "-V"],
@@ -106,7 +164,7 @@ def test_spawn_service_refuses_occupied_port(tmp_path: Path) -> None:
             cwd=tmp_path,
         )
         with pytest.raises(RuntimeError, match="already in use"):
-            manage.spawn_service(spec, root=tmp_path)
+            manage.preflight_check_ports([spec], root=tmp_path)
 
 
 def test_demo_scenario_registry_is_pluggable(tmp_path: Path) -> None:

@@ -7,12 +7,14 @@ Commands:
     python manage.py demo-check
 
 Key invariants:
+- `PROJECT_ROOT` resolves to this file's directory (repository root).
 - Sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` in all child environments.
 - Binds `llama-server` strictly to `127.0.0.1` with `--api-key` internal authentication.
 - Launches children with `CREATE_NEW_PROCESS_GROUP` on Windows and terminates process
-  trees via `taskkill /PID <pid> /T /F` (or `os.killpg` on POSIX).
+  trees via `taskkill /PID <pid> /T /F` (after verifying PID identity against Windows PID reuse).
 - Stores PID files under `var/run/<name>.pid` for Gateway telemetry and clean shutdown.
-- Refuses to double-start if a target port is already occupied.
+- Preflights all target ports BEFORE spawning: refuses to double-start without killing
+  an already-running session, and rolls back only newly spawned children on partial failure.
 - Exposes a pluggable `demo-check` scenario registry for F02..F13 verification.
 """
 
@@ -32,7 +34,7 @@ from pathlib import Path
 import httpx
 import psutil
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -42,6 +44,16 @@ from src.common.config import (  # noqa: E402
     load_app_settings,
     load_assets_config,
 )
+
+# Expected process name or cmdline markers per managed service to prevent killing
+# unrelated processes if Windows recycles a stale PID from `var/run/<name>.pid`.
+_EXPECTED_PROCESS_MARKERS: dict[str, tuple[str, ...]] = {
+    "llama_chat": ("llama-server",),
+    "llama_embed": ("llama-server",),
+    "gateway": ("src.gateway", "uvicorn"),
+    "api_tiruan": ("api_tiruan",),
+    "assistant": ("src.assistant", "uvicorn"),
+}
 
 
 @dataclass(frozen=True)
@@ -118,7 +130,31 @@ def remove_pid(name: str, root: Path = PROJECT_ROOT) -> None:
 def is_pid_running(pid: int | None) -> bool:
     if pid is None or pid <= 0:
         return False
-    return psutil.pid_exists(pid)
+    try:
+        return psutil.Process(pid).is_running()
+    except (psutil.NoSuchProcess, psutil.ZombieProcess):
+        return False
+    except psutil.AccessDenied:
+        return True
+
+
+def is_managed_service_pid(name: str, pid: int | None) -> bool:
+    """Verify `pid` is alive AND belongs to service `name` (guards against Windows PID reuse)."""
+    if pid is None or pid <= 0:
+        return False
+    try:
+        proc = psutil.Process(pid)
+        if not proc.is_running():
+            return False
+        markers = _EXPECTED_PROCESS_MARKERS.get(name)
+        if not markers:
+            return True
+        proc_name = proc.name().lower()
+        cmdline = " ".join(proc.cmdline()).lower()
+        haystack = f"{proc_name} {cmdline}"
+        return any(marker in haystack for marker in markers)
+    except (psutil.NoSuchProcess, psutil.ZombieProcess, psutil.AccessDenied):
+        return False
 
 
 def is_port_in_use(host: str, port: int, timeout: float = 0.4) -> bool:
@@ -128,24 +164,34 @@ def is_port_in_use(host: str, port: int, timeout: float = 0.4) -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
+def wait_for_port_free(host: str, port: int, timeout_sec: float = 3.0) -> bool:
+    """Wait up to `timeout_sec` for `(host, port)` to stop accepting TCP connections."""
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        if not is_port_in_use(host, port, timeout=0.15):
+            return True
+        time.sleep(0.05)
+    return not is_port_in_use(host, port, timeout=0.15)
+
+
 def resolve_llama_executable(
     assets: AssetsConfig,
     *,
     root: Path = PROJECT_ROOT,
     variant: str = "vulkan",
 ) -> Path:
-    """Locate the provisioned `llama-server.exe` binary for `variant`."""
-    candidates: list[Path] = []
-    if variant in assets.binaries:
-        spec = assets.binaries[variant]
-        candidates.append(root / spec.extract_dir / spec.executable)
-    candidates.append(root / "bin" / "llama-server.exe")
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
+    """Locate the provisioned `llama-server.exe` strictly for `variant` (no cross-variant fallback)."""
+    if variant not in assets.binaries:
+        raise KeyError(
+            f"Unknown binary variant {variant!r}; expected one of {sorted(assets.binaries)}."
+        )
+    spec = assets.binaries[variant]
+    candidate = root / spec.extract_dir / spec.executable
+    if candidate.is_file():
+        return candidate
     raise FileNotFoundError(
-        f"llama-server executable not found for variant={variant!r}. "
-        "Run `python scripts/setup_assets.py` first."
+        f"llama-server executable for variant={variant!r} not found at {candidate}. "
+        f"Run `python scripts/setup_assets.py --variant {variant} --skip-models` first."
     )
 
 
@@ -173,6 +219,7 @@ def build_service_specs(
     chat_model = root / assets.models["chat"].dest
     embed_model = root / assets.models["embedding"].dest
     internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
+    cpu_only_args = ["-ngl", "0"] if variant == "cpu" else []
 
     specs: list[ServiceSpec] = [
         ServiceSpec(
@@ -194,6 +241,7 @@ def build_service_specs(
                 "-np",
                 str(settings.llama_parallel_slots),
                 "--metrics",
+                *cpu_only_args,
             ],
             health_url=f"http://{settings.llama_chat_host}:{settings.llama_chat_port}/health",
             health_headers=internal_headers,
@@ -216,6 +264,11 @@ def build_service_specs(
                 "--embedding",
                 "--pooling",
                 "cls",
+                "--batch-size",
+                "512",
+                "--ubatch-size",
+                "512",
+                *cpu_only_args,
             ],
             health_url=f"http://{settings.llama_embed_host}:{settings.llama_embed_port}/health",
             health_headers=internal_headers,
@@ -226,7 +279,6 @@ def build_service_specs(
     if inference_only:
         return specs
 
-    # Downstream services are included automatically once their entrypoints exist (F03+, F09+, F10+)
     gateway_app = root / "src" / "gateway" / "app.py"
     if gateway_app.is_file():
         specs.append(
@@ -290,6 +342,26 @@ def build_service_specs(
     return specs
 
 
+def preflight_check_ports(specs: list[ServiceSpec], *, root: Path = PROJECT_ROOT) -> None:
+    """Ensure every target port in `specs` is free BEFORE spawning any service."""
+    occupied_details: list[str] = []
+    for spec in specs:
+        if is_port_in_use(spec.host, spec.port):
+            tracked_pid = read_pid(spec.name, root)
+            if tracked_pid and is_managed_service_pid(spec.name, tracked_pid):
+                occupied_details.append(
+                    f"{spec.name} ({spec.host}:{spec.port}, tracked pid={tracked_pid})"
+                )
+            else:
+                occupied_details.append(f"{spec.name} ({spec.host}:{spec.port})")
+    if occupied_details:
+        joined = ", ".join(occupied_details)
+        raise RuntimeError(
+            f"Cannot start services because port(s) are already in use: {joined}. "
+            "Run `python manage.py stop` or free the occupied port(s) before starting."
+        )
+
+
 def spawn_service(
     spec: ServiceSpec,
     *,
@@ -339,7 +411,7 @@ def wait_for_health(
     """Poll `spec.health_url` until HTTP 200 or raise TimeoutError/RuntimeError."""
     deadline = time.monotonic() + timeout_sec
     last_error = "no response yet"
-    with httpx.Client(timeout=2.0) as client:
+    with httpx.Client(timeout=2.0, trust_env=False) as client:
         while time.monotonic() < deadline:
             if proc is not None and proc.poll() is not None:
                 raise RuntimeError(
@@ -387,12 +459,29 @@ def terminate_pid_tree(pid: int) -> None:
                 pass
 
 
-def stop_all_services(*, root: Path = PROJECT_ROOT) -> list[str]:
-    """Stop all services tracked under `var/run/*.pid` in reverse startup order."""
+def _service_ports_map(settings: AppSettings) -> dict[str, tuple[str, int]]:
+    return {
+        "llama_chat": (settings.llama_chat_host, settings.llama_chat_port),
+        "llama_embed": (settings.llama_embed_host, settings.llama_embed_port),
+        "gateway": (settings.gateway_host, settings.gateway_port),
+        "api_tiruan": ("127.0.0.1", 8099),
+        "assistant": (settings.assistant_host, settings.assistant_port),
+    }
+
+
+def stop_all_services(
+    *,
+    root: Path = PROJECT_ROOT,
+    settings: AppSettings | None = None,
+) -> list[str]:
+    """Stop all verified managed services tracked under `var/run/*.pid` in reverse order."""
     stopped: list[str] = []
     run_path = pid_dir(root)
     if not run_path.is_dir():
         return stopped
+
+    cfg = settings or load_app_settings()
+    ports_map = _service_ports_map(cfg)
 
     order = ["assistant", "api_tiruan", "gateway", "llama_embed", "llama_chat"]
     pid_files = {p.stem: p for p in run_path.glob("*.pid")}
@@ -403,8 +492,17 @@ def stop_all_services(*, root: Path = PROJECT_ROOT) -> list[str]:
     for name in ordered_names:
         pid = read_pid(name, root)
         if pid is not None and is_pid_running(pid):
-            terminate_pid_tree(pid)
-            stopped.append(f"{name} (pid={pid})")
+            if is_managed_service_pid(name, pid):
+                terminate_pid_tree(pid)
+                if name in ports_map:
+                    host, port = ports_map[name]
+                    wait_for_port_free(host, port, timeout_sec=3.0)
+                stopped.append(f"{name} (pid={pid})")
+            else:
+                print(
+                    f"[manage] Skipping stale PID {pid} in {name}.pid (process identity mismatch).",
+                    flush=True,
+                )
         remove_pid(name, root)
     return stopped
 
@@ -418,20 +516,28 @@ def start_services(
     inference_only: bool = False,
     health_timeout: float = 90.0,
 ) -> list[ServiceSpec]:
-    """Start all configured services in dependency order with health checks."""
+    """Start all configured services in dependency order with preflight & scoped rollback."""
     specs = build_service_specs(
         settings, assets, root=root, variant=variant, inference_only=inference_only
     )
-    started: list[ServiceSpec] = []
+    # Preflight BEFORE spawning so an occupied port from a previous session is never killed
+    preflight_check_ports(specs, root=root)
+
+    spawned_this_run: list[tuple[ServiceSpec, int]] = []
     try:
         for spec in specs:
             print(f"[manage] Starting {spec.name} on {spec.host}:{spec.port}...", flush=True)
             proc = spawn_service(spec, root=root)
+            spawned_this_run.append((spec, proc.pid))
             wait_for_health(spec, proc=proc, timeout_sec=health_timeout)
             print(f"[manage] READY {spec.name} (pid={proc.pid})", flush=True)
-            started.append(spec)
     except Exception:
-        stop_all_services(root=root)
+        for spec, pid in reversed(spawned_this_run):
+            if is_managed_service_pid(spec.name, pid):
+                terminate_pid_tree(pid)
+                wait_for_port_free(spec.host, spec.port, timeout_sec=3.0)
+            if read_pid(spec.name, root) == pid:
+                remove_pid(spec.name, root)
         raise
     return specs
 
@@ -439,7 +545,7 @@ def start_services(
 def _health_check_scenario(name: str, url: str, headers: dict[str, str]) -> DemoScenarioFn:
     def _runner(_settings: AppSettings, _root: Path) -> DemoScenarioResult:
         try:
-            with httpx.Client(timeout=3.0) as client:
+            with httpx.Client(timeout=3.0, trust_env=False) as client:
                 resp = client.get(url, headers=headers)
             if resp.status_code == 200:
                 return DemoScenarioResult(name=name, passed=True, detail=f"200 OK ({url})")
@@ -555,18 +661,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "start":
         assets = load_assets_config()
-        start_services(
-            settings,
-            assets,
-            root=PROJECT_ROOT,
-            variant=args.variant,
-            inference_only=args.inference_only,
-            health_timeout=args.timeout,
-        )
+        try:
+            start_services(
+                settings,
+                assets,
+                root=PROJECT_ROOT,
+                variant=args.variant,
+                inference_only=args.inference_only,
+                health_timeout=args.timeout,
+            )
+        except RuntimeError as exc:
+            print(f"[manage] ERROR: {exc}", file=sys.stderr, flush=True)
+            return 1
         return 0
 
     if args.command == "stop":
-        stopped = stop_all_services(root=PROJECT_ROOT)
+        stopped = stop_all_services(root=PROJECT_ROOT, settings=settings)
         if not stopped:
             print("[manage] No tracked services running.")
         else:
@@ -575,18 +685,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "status":
-        ports = {
-            "llama_chat": (settings.llama_chat_host, settings.llama_chat_port),
-            "llama_embed": (settings.llama_embed_host, settings.llama_embed_port),
-            "gateway": (settings.gateway_host, settings.gateway_port),
-            "api_tiruan": ("127.0.0.1", 8099),
-            "assistant": (settings.assistant_host, settings.assistant_port),
-        }
-        for name, (host, port) in ports.items():
+        for name, (host, port) in _service_ports_map(settings).items():
             pid = read_pid(name, PROJECT_ROOT)
-            alive = is_pid_running(pid)
+            alive = is_managed_service_pid(name, pid)
             listening = is_port_in_use(host, port)
-            print(f"{name:12s} | pid={str(pid or '-'):>6s} | alive={str(alive):5s} | port={host}:{port} ({'UP' if listening else 'DOWN'})")
+            print(
+                f"{name:12s} | pid={str(pid or '-'):>6s} | alive={str(alive):5s} "
+                f"| port={host}:{port} ({'UP' if listening else 'DOWN'})"
+            )
         return 0
 
     if args.command == "demo-check":

@@ -1,30 +1,32 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-17T20:43:00+08:00
-- **Current Objective:** `F05` (Document Registry Governance & Prompt-Injection Sanitizer) is `passing`; ready to activate `F06` (Evaluation Question Bank: Calibration vs Held-Out).
+- **Last Updated:** 2026-12-17T20:58:00+08:00
+- **Current Objective:** Hardened `F02` after post-review audit (6 fixes + `ARCH-008` rule promotion); `F01`–`F05` all passing (`28 passed`); ready to activate `F06` (Evaluation Question Bank).
 
 ## Current State
-- **Last commit:** pending F05 commit on top of `faca544` | `clean-state-check.sh`: passing
+- **Last commit:** pending `fix(F02)` commit on top of `06578b7` | `clean-state-check.sh`: passing
 - **Active Feature:** None (`WIP=0`, `F01`–`F05` are `passing`, `F06`–`F13` are `not_started`)
-- **Test Status:** `26 passed` across unit & E2E suites | `VCR = 5/5` (`1.00`)
+- **Test Status:** `28 passed` across unit & real CLI/live E2E suites | `VCR = 5/5` (`1.00`)
 
 ## In Progress
 - Nothing active. Ready to start `F06`.
 
 ## What Changed Recently
-- **Completed `F05`**:
-  - Implemented `src/assistant/sanitizer.py`: strips HTML comments (`<!-- ... -->`), front-matter, zero-width & control chars before indexing, logs prompt-injection warnings to `logs/security_warnings.jsonl`, and preserves valid prose (e.g. `D04` quarterly deadline).
-  - Implemented `src/assistant/governance.py`: manifest-driven authority (`config/documents_manifest.yaml`), `as-of` date filtering (excludes `D01` on current queries, allows historical 2025/D01 queries with revocation label), `perlu_review` tagging for unmanifested files, and regex-vs-manifest diff reporting without silent mutation.
-  - Added `tests/test_governance_sanitizer.py` (`4 passed`).
+- **Post-review hardening of `F02`**:
+  - Fixed `manage.PROJECT_ROOT` (`Path(__file__).resolve().parent` instead of `.parent.parent`) and promoted `ARCH-008` in `.harness/arch-rules.json`.
+  - Added preflight occupied-port check in `manage.start_services` and scoped rollback so double-start is refused without killing an already-running session.
+  - Added Windows PID-reuse identity verification (`is_managed_service_pid`) and `wait_for_port_free` in `stop_all_services`.
+  - Removed cross-variant fallback between `vulkan` and `cpu` in `resolve_llama_executable` (and cleaned top-level `bin/` copies).
+  - Hardened `scripts/setup_assets.py` to refuse corrupted local files without silently deleting them (unless `--force-redownload`), fixed zip-slip check with `Path.is_relative_to()`, added `trust_env=False` to all `manage.py` health clients, and added `--batch-size 512 --ubatch-size 512` to `llama_embed`.
+  - Upgraded `tests/e2e/test_manage_lifecycle.py` to exercise real CLI subprocesses (`python manage.py start/status/stop` + double-start refusal) and expanded `tests/test_manage_assets.py`.
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F05`:
-  - Layer 1 (`check-arch.sh`, `ruff check`, `compileall`): PASSED.
-  - Layer 2 (`pytest tests/test_governance_sanitizer.py -q`): `4 passed in 0.18s`.
-  - `F05` transitioned to `state="passing"`.
+- `python scripts/setup_assets.py --verify-only` -> READY (`bin:vulkan`, `model:chat`, `model:embedding`).
+- `bash scripts/check-arch.sh` -> `8 rules verified, 0 violations`.
+- `pytest -q` -> `28 passed in 32.23s`.
 
 ## Blockers
 - None.
 
 ## Next Steps
-- **Recommended Next Step:** `bash scripts/activate-feature.sh F06`, then author `eval/questions.yaml` (disjoint calibration vs `>=12` held-out sets across all categories including `>=3` out-of-document traps) and `tests/test_eval_bank.py`, freezing it before `F07` retrieval calibration.
+- **Recommended Next Step:** `bash scripts/activate-feature.sh F06`, then author `eval/questions.yaml` (disjoint calibration vs `>=12` held-out sets across all categories including `>=3` out-of-document traps) and `tests/test_eval_bank.py`, freezing it before `F07`.
