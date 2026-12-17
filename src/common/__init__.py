@@ -5,7 +5,7 @@ src.gateway, or src.assistant.
 """
 
 from src.common.auth import (
-     ApiKeysRegistry,
+    ApiKeysRegistry,
     generate_api_key,
     hash_api_key,
     load_api_keys_registry,
@@ -14,6 +14,7 @@ from src.common.auth import (
 )
 from src.common.config import (
     AppSettings,
+    AssetsConfig,
     DocumentManifestEntry,
     DocumentsManifestConfig,
     GeneralIndicatorRules,
@@ -21,6 +22,7 @@ from src.common.config import (
     IndicatorRulesConfig,
     get_project_root,
     load_app_settings,
+    load_assets_config,
     load_documents_manifest,
     load_indicator_rules,
 )
@@ -29,6 +31,7 @@ from src.common.logging_utils import append_jsonl_event
 __all__ = [
     "ApiKeysRegistry",
     "AppSettings",
+    "AssetsConfig",
     "DocumentManifestEntry",
     "DocumentsManifestConfig",
     "GeneralIndicatorRules",
@@ -40,6 +43,7 @@ __all__ = [
     "hash_api_key",
     "load_api_keys_registry",
     "load_app_settings",
+    "load_assets_config",
     "load_documents_manifest",
     "load_indicator_rules",
     "register_or_rotate_key",

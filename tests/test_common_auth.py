@@ -100,7 +100,9 @@ def test_new_key_cli_persists_only_sha256_and_rotates(
     registry_v1 = load_api_keys_registry(cfg)
     assert verify_api_key(key_v1, registry_v1) == "app_dokumen"
     assert verify_api_key("wrong-token", registry_v1) is None
+    assert verify_api_key("   ", registry_v1) is None
     assert verify_api_key(None, registry_v1) is None
+    assert list(tmp_path.glob("*.tmp")) == []
 
     # Register second application without affecting app_dokumen
     key_hr, _, revoked_hr = register_or_rotate_key(cfg, "app_hr")
@@ -131,6 +133,12 @@ def test_structured_jsonl_logger_blocks_prompt_and_key_leakage(tmp_path: Path) -
     assert parsed_line["app"] == "app_dokumen"
     assert parsed_line["status"] == 200
 
-    for forbidden_field in ("prompt", "messages", "raw_key", "authorization", "api_key"):
+    for forbidden_field in ("prompt", "messages", "content", "raw_key", "authorization", "api_key"):
         with pytest.raises(ValueError, match="Refusing to write sensitive fields"):
             append_jsonl_event(audit_log, {"app": "app_dokumen", forbidden_field: "rahasia"})
+
+    # Nested dicts and lists must also be rejected recursively
+    with pytest.raises(ValueError, match="Refusing to write sensitive fields"):
+        append_jsonl_event(audit_log, {"app": "app_dokumen", "detail": {"prompt": "rahasia"}})
+    with pytest.raises(ValueError, match="Refusing to write sensitive fields"):
+        append_jsonl_event(audit_log, {"app": "app_dokumen", "items": [{"content": "rahasia"}]})

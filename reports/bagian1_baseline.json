@@ -1,23 +1,23 @@
 {
-  "recorded_at": "2026-12-17T12:58:38.356146+00:00",
+  "recorded_at": "2026-12-17T13:01:38.152790+00:00",
   "model_chat": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
   "model_embedding": "bge-m3-Q8_0.gguf",
   "llama_build": "b13413",
   "telemetry": {
     "processes": {
       "llama_chat": {
-        "pid": 2604,
+        "pid": 19552,
         "alive": true,
-        "rss_bytes": 2201858048,
-        "rss_mb": 2099.86,
+        "rss_bytes": 2101817344,
+        "rss_mb": 2004.45,
         "ctx_size": 8192,
         "parallel_slots": 2
       },
       "llama_embed": {
-        "pid": 15736,
+        "pid": 7520,
         "alive": true,
-        "rss_bytes": 862302208,
-        "rss_mb": 822.36
+        "rss_bytes": 931221504,
+        "rss_mb": 888.08
       }
     },
     "note_memory": "RSS reflects host process memory for llama-server PIDs; Vulkan shared iGPU allocations are managed separately by the driver.",
@@ -28,16 +28,16 @@
       "queued": 0
     },
     "metrics": {
-      "total_requests": 70,
-      "status_401_count": 24,
+      "total_requests": 80,
+      "status_401_count": 27,
       "status_429_count": 0,
-      "latency_p50_ms": 803.01,
-      "latency_p95_ms": 1284.39,
-      "avg_ttft_ms": 241.63,
-      "last_ttft_ms": 286.2,
-      "avg_predicted_per_second": 13.91,
-      "last_predicted_per_second": 22.87,
-      "last_prompt_per_second": 39.54
+      "latency_p50_ms": 791.23,
+      "latency_p95_ms": 1268.32,
+      "avg_ttft_ms": 238.83,
+      "last_ttft_ms": 214.72,
+      "avg_predicted_per_second": 13.94,
+      "last_predicted_per_second": 22.59,
+      "last_prompt_per_second": 52.58
     }
   }
 }

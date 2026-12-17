@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -67,7 +69,7 @@ def verify_api_key(raw_key: str | None, registry: ApiKeysRegistry) -> str | None
 
     Returns the bound `app_name` when valid, or `None` when missing/invalid.
     """
-    if not raw_key:
+    if not raw_key or not raw_key.strip():
         return None
     candidate_digest = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
     matched_app: str | None = None
@@ -101,7 +103,16 @@ def save_api_keys_registry(path: Path, registry: ApiKeysRegistry) -> None:
         "keys": dict(sorted(validated.keys.items(), key=lambda item: (item[1], item[0]))),
     }
     body = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
-    path.write_text(header + body, encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".api_keys_", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(header + body)
+        os.replace(tmp_path, path)
+    except BaseException:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        raise
 
 
 def register_or_rotate_key(
