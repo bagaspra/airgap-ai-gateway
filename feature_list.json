@@ -88,11 +88,11 @@
       "name": "Gateway Operations: Queue, Rate Limit & Telemetry",
       "description": "Add a bounded asyncio.Semaphore queue (429 + Retry-After), per-key token-bucket rate limit, upstream timeouts and default max_tokens, plus /v1/telemetry (llama-server RSS via PID file, TTFT on SSE, llama-server timings, p50/p95 latency) and passthrough of llama-server /metrics.",
       "behavior": "Requests beyond -np slots plus queue capacity receive 429 with Retry-After; a key exceeding its bucket receives 429; TTFT is measured at the first SSE token chunk; tok/s comes from llama-server timings, not recomputed; RSS is read from the llama-server PID (not the gateway process) and reported alongside ctx-size.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F03"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T12:40:08Z on working tree on top of edab7d1 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

@@ -1,9 +1,10 @@
 """FastAPI Private AI Server Gateway (:8000).
 
 Provides OpenAI-compatible `/v1/chat/completions` (JSON + SSE pass-through),
-`/v1/embeddings`, and `/v1/models` backed exclusively by loopback `llama-server`
-instances (`:8081` chat, `:8082` embeddings), with SHA-256 Bearer authentication
-and prompt-free JSONL audit logging.
+`/v1/embeddings`, `/v1/models`, `/v1/telemetry`, and `/metrics` backed exclusively
+by loopback `llama-server` instances (`:8081` chat, `:8082` embeddings), with
+SHA-256 Bearer authentication, bounded queue (`429`), per-key token-bucket rate
+limiting (`429`), and prompt-free JSONL audit logging.
 """
 
 from __future__ import annotations
@@ -23,16 +24,26 @@ from src.common.auth import ApiKeysRegistry
 from src.common.config import AppSettings, get_project_root, load_app_settings
 from src.gateway.audit import record_gateway_audit
 from src.gateway.auth import authenticate_request
+from src.gateway.limiter import (
+    BoundedQueueGate,
+    QueueFullError,
+    RateLimitExceededError,
+    TokenBucketLimiter,
+)
+from src.gateway.telemetry import collect_gateway_telemetry
 from src.gateway.upstream import UpstreamTargets, build_upstream_client
 
 
-def _extract_usage(payload: dict[str, Any]) -> tuple[int | None, int | None, float | None]:
+def _extract_usage(
+    payload: dict[str, Any],
+) -> tuple[int | None, int | None, float | None, float | None]:
     usage = payload.get("usage") or {}
     prompt_tokens = usage.get("prompt_tokens")
     completion_tokens = usage.get("completion_tokens")
     timings = payload.get("timings") or {}
     predicted_per_second = timings.get("predicted_per_second")
-    return prompt_tokens, completion_tokens, predicted_per_second
+    prompt_per_second = timings.get("prompt_per_second")
+    return prompt_tokens, completion_tokens, predicted_per_second, prompt_per_second
 
 
 def create_app(
@@ -40,6 +51,7 @@ def create_app(
     settings: AppSettings | None = None,
     api_keys_path: Path | None = None,
     audit_log_path: Path | None = None,
+    pid_dir: Path | None = None,
     api_keys_override: ApiKeysRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
 ) -> FastAPI:
@@ -49,6 +61,7 @@ def create_app(
     targets = UpstreamTargets.from_settings(cfg)
     resolved_keys_path = api_keys_path or (root / "config" / "api_keys.yaml")
     resolved_audit_path = audit_log_path or (root / "logs" / "gateway_audit.jsonl")
+    resolved_pid_dir = pid_dir or (root / "var" / "run")
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
@@ -70,7 +83,13 @@ def create_app(
     app.state.targets = targets
     app.state.api_keys_path = resolved_keys_path
     app.state.audit_log_path = resolved_audit_path
+    app.state.pid_dir = resolved_pid_dir
     app.state.api_keys_override = api_keys_override
+    app.state.queue_gate = BoundedQueueGate(
+        max_concurrent=cfg.llama_parallel_slots,
+        max_queue=cfg.gateway_max_queue,
+    )
+    app.state.rate_limiter = TokenBucketLimiter(requests_per_minute=cfg.gateway_rate_limit_rpm)
 
     @app.middleware("http")
     async def audit_unauthorized_requests(request: Request, call_next: Any) -> Response:
@@ -88,6 +107,27 @@ def create_app(
                 error="unauthorized",
             )
         return response
+
+    def _enforce_rate_limit(app_name: str, endpoint: str, method: str, start: float) -> Response | None:
+        limiter: TokenBucketLimiter = app.state.rate_limiter
+        try:
+            limiter.consume(app_name)
+            return None
+        except RateLimitExceededError as exc:
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint=endpoint,
+                method=method,
+                status_code=429,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error="rate_limit_exceeded",
+            )
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": str(exc.retry_after_sec)},
+                content={"error": {"message": "Rate limit exceeded for application key."}},
+            )
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -123,12 +163,74 @@ def create_app(
         )
         return payload
 
+    @app.get("/v1/telemetry")
+    async def get_telemetry(app_name: str = Depends(authenticate_request)) -> dict[str, Any]:
+        start = time.perf_counter()
+        gate: BoundedQueueGate = app.state.queue_gate
+        payload = collect_gateway_telemetry(
+            settings=cfg,
+            pid_dir=app.state.pid_dir,
+            audit_log_path=app.state.audit_log_path,
+            in_flight=gate.in_flight,
+            queued=gate.queued,
+        )
+        record_gateway_audit(
+            app.state.audit_log_path,
+            app_name=app_name,
+            endpoint="/v1/telemetry",
+            method="GET",
+            status_code=200,
+            latency_ms=(time.perf_counter() - start) * 1000.0,
+        )
+        return payload
+
+    @app.get("/metrics")
+    async def get_metrics(
+        request: Request,
+        app_name: str = Depends(authenticate_request),
+    ) -> Response:
+        start = time.perf_counter()
+        client: httpx.AsyncClient = request.app.state.http_client
+        headers = {"Authorization": f"Bearer {targets.internal_api_key}"}
+        try:
+            upstream_resp = await client.get(f"{targets.chat_base_url}/metrics", headers=headers)
+        except httpx.HTTPError as exc:
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint="/metrics",
+                method="GET",
+                status_code=502,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error=type(exc).__name__,
+            )
+            return JSONResponse(
+                status_code=502,
+                content={"error": {"message": f"Metrics upstream error: {exc}"}},
+            )
+        record_gateway_audit(
+            app.state.audit_log_path,
+            app_name=app_name,
+            endpoint="/metrics",
+            method="GET",
+            status_code=upstream_resp.status_code,
+            latency_ms=(time.perf_counter() - start) * 1000.0,
+        )
+        return Response(
+            content=upstream_resp.content,
+            status_code=upstream_resp.status_code,
+            media_type=upstream_resp.headers.get("content-type", "text/plain"),
+        )
+
     @app.post("/v1/embeddings")
     async def create_embeddings(
         request: Request,
         app_name: str = Depends(authenticate_request),
     ) -> Response:
         start = time.perf_counter()
+        if rate_resp := _enforce_rate_limit(app_name, "/v1/embeddings", "POST", start):
+            return rate_resp
+
         body = await request.json()
         client: httpx.AsyncClient = request.app.state.http_client
         headers = {
@@ -161,7 +263,7 @@ def create_app(
         prompt_tokens = None
         if upstream_resp.status_code == 200:
             try:
-                prompt_tokens, _, _ = _extract_usage(upstream_resp.json())
+                prompt_tokens, _, _, _ = _extract_usage(upstream_resp.json())
             except ValueError:
                 pass
         record_gateway_audit(
@@ -185,6 +287,9 @@ def create_app(
         app_name: str = Depends(authenticate_request),
     ) -> Response:
         start = time.perf_counter()
+        if rate_resp := _enforce_rate_limit(app_name, "/v1/chat/completions", "POST", start):
+            return rate_resp
+
         body = await request.json()
         if "max_tokens" not in body or body["max_tokens"] is None:
             body["max_tokens"] = cfg.gateway_default_max_tokens
@@ -196,10 +301,27 @@ def create_app(
             "Content-Type": "application/json",
         }
         upstream_url = f"{targets.chat_base_url}/v1/chat/completions"
+        gate: BoundedQueueGate = app.state.queue_gate
 
         if not is_stream:
             try:
-                upstream_resp = await client.post(upstream_url, json=body, headers=headers)
+                async with gate.acquire():
+                    upstream_resp = await client.post(upstream_url, json=body, headers=headers)
+            except QueueFullError:
+                record_gateway_audit(
+                    app.state.audit_log_path,
+                    app_name=app_name,
+                    endpoint="/v1/chat/completions",
+                    method="POST",
+                    status_code=429,
+                    latency_ms=(time.perf_counter() - start) * 1000.0,
+                    error="queue_full",
+                )
+                return JSONResponse(
+                    status_code=429,
+                    headers={"Retry-After": "1"},
+                    content={"error": {"message": "Gateway inference queue is full."}},
+                )
             except httpx.HTTPError as exc:
                 elapsed_ms = (time.perf_counter() - start) * 1000.0
                 record_gateway_audit(
@@ -218,10 +340,10 @@ def create_app(
 
             elapsed_ms = (time.perf_counter() - start) * 1000.0
             prompt_tokens = completion_tokens = None
-            pred_tps = None
+            pred_tps = prompt_tps = None
             if upstream_resp.status_code == 200:
                 try:
-                    prompt_tokens, completion_tokens, pred_tps = _extract_usage(
+                    prompt_tokens, completion_tokens, pred_tps, prompt_tps = _extract_usage(
                         upstream_resp.json()
                     )
                 except ValueError:
@@ -237,6 +359,7 @@ def create_app(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 predicted_per_second=pred_tps,
+                prompt_per_second=prompt_tps,
             )
             return Response(
                 content=upstream_resp.content,
@@ -244,19 +367,38 @@ def create_app(
                 media_type="application/json",
             )
 
-        # Streaming SSE pass-through
+        # Streaming SSE pass-through holding the bounded queue slot until stream finishes
+        gate_ctx = gate.acquire()
+        try:
+            await gate_ctx.__aenter__()
+        except QueueFullError:
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint="/v1/chat/completions",
+                method="POST",
+                status_code=429,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error="queue_full",
+            )
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": "1"},
+                content={"error": {"message": "Gateway inference queue is full."}},
+            )
+
         stream_ctx = client.stream("POST", upstream_url, json=body, headers=headers)
         try:
             upstream_resp = await stream_ctx.__aenter__()
         except httpx.HTTPError as exc:
-            elapsed_ms = (time.perf_counter() - start) * 1000.0
+            await gate_ctx.__aexit__(None, None, None)
             record_gateway_audit(
                 app.state.audit_log_path,
                 app_name=app_name,
                 endpoint="/v1/chat/completions",
                 method="POST",
                 status_code=502,
-                latency_ms=elapsed_ms,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
                 error=type(exc).__name__,
             )
             return JSONResponse(
@@ -268,6 +410,7 @@ def create_app(
             err_body = await upstream_resp.aread()
             status_code = upstream_resp.status_code
             await stream_ctx.__aexit__(None, None, None)
+            await gate_ctx.__aexit__(None, None, None)
             record_gateway_audit(
                 app.state.audit_log_path,
                 app_name=app_name,
@@ -287,29 +430,37 @@ def create_app(
             prompt_tokens: int | None = None
             completion_tokens: int | None = None
             pred_tps: float | None = None
+            prompt_tps: float | None = None
             ttft_ms: float | None = None
             try:
                 async for chunk in upstream_resp.aiter_bytes():
                     if chunk:
-                        if ttft_ms is None:
-                            ttft_ms = (time.perf_counter() - start) * 1000.0
-                        # Opportunistically inspect final usage/timings without buffering stream
                         for raw_line in chunk.decode("utf-8", errors="ignore").splitlines():
                             if raw_line.startswith("data: ") and raw_line != "data: [DONE]":
                                 try:
                                     parsed = json.loads(raw_line[6:])
-                                    p_tok, c_tok, tps = _extract_usage(parsed)
+                                    choices = parsed.get("choices") or []
+                                    if ttft_ms is None and choices:
+                                        delta = choices[0].get("delta") or {}
+                                        if delta.get("content") or delta.get("reasoning_content"):
+                                            ttft_ms = (time.perf_counter() - start) * 1000.0
+                                    p_tok, c_tok, tps, ptps = _extract_usage(parsed)
                                     if p_tok is not None:
                                         prompt_tokens = p_tok
                                     if c_tok is not None:
                                         completion_tokens = c_tok
                                     if tps is not None:
                                         pred_tps = tps
+                                    if ptps is not None:
+                                        prompt_tps = ptps
                                 except ValueError:
                                     pass
+                        if ttft_ms is None and b"data: " in chunk and b"[DONE]" not in chunk:
+                            ttft_ms = (time.perf_counter() - start) * 1000.0
                         yield chunk
             finally:
                 await stream_ctx.__aexit__(None, None, None)
+                await gate_ctx.__aexit__(None, None, None)
                 record_gateway_audit(
                     app.state.audit_log_path,
                     app_name=app_name,
@@ -321,6 +472,7 @@ def create_app(
                     completion_tokens=completion_tokens,
                     ttft_ms=ttft_ms,
                     predicted_per_second=pred_tps,
+                    prompt_per_second=prompt_tps,
                 )
 
         return StreamingResponse(_sse_generator(), media_type="text/event-stream")
