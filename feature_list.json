@@ -116,11 +116,11 @@
       "name": "Document Registry Governance & Prompt-Injection Sanitizer",
       "description": "Implement src/assistant/governance.py (documents_manifest.yaml authority, as-of date filtering, regex revocation diffing, perlu_review tagging for unmanifested files) and sanitizer.py (HTML comment, zero-width and control-char stripping + logs/security_warnings.jsonl audit).",
       "behavior": "D01 is excluded from current-date queries but retrievable with a revocation notice for 2025 historical queries; D04 hidden HTML instruction is stripped and logged while its valid deadline sentence is preserved; unknown new files receive status perlu_review; regex suggestions that disagree with the manifest are reported, never applied silently.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F01"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T12:42:49Z on working tree on top of faca544 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

@@ -1,0 +1,303 @@
+"""Manifest-driven Document Governance & As-Of Date Filtering (ADR-004).
+
+`config/documents_manifest.yaml` is the authoritative source of truth for
+document status (`aktif`, `dicabut`, `perlu_review`), effective dates, and
+revocations. Regex extraction proposes revocations/dates on re-index and
+reports any disagreement against the manifest without ever mutating it silently.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from src.assistant.sanitizer import SanitizationResult, sanitize_document_text
+from src.common.config import (
+    DocumentKind,
+    DocumentsManifestConfig,
+    DocumentStatus,
+    load_documents_manifest,
+)
+
+SUPPORTED_DOC_EXTENSIONS = {".md", ".txt"}
+
+_DOC_ID_PREFIX_RE = re.compile(r"^(D\d+)(?:_|$)", re.IGNORECASE)
+_REVOKES_RE = re.compile(r"(?:mencabut|menggantikan)\s+(D\d+)", re.IGNORECASE)
+_EFFECTIVE_ISO_RE = re.compile(r"berlaku(?:\s+mulai)?\s+(\d{4}-\d{2}-\d{2})", re.IGNORECASE)
+_EFFECTIVE_ID_RE = re.compile(
+    r"berlaku(?:\s+mulai)?\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})", re.IGNORECASE
+)
+_QUERY_YEAR_RE = re.compile(r"\b(20\d{2})\b")
+_QUERY_DOC_ID_RE = re.compile(r"\b(D\d+)\b", re.IGNORECASE)
+
+_INDONESIAN_MONTHS = {
+    "januari": 1,
+    "februari": 2,
+    "maret": 3,
+    "april": 4,
+    "mei": 5,
+    "juni": 6,
+    "juli": 7,
+    "agustus": 8,
+    "september": 9,
+    "oktober": 10,
+    "november": 11,
+    "desember": 12,
+}
+
+
+@dataclass(frozen=True)
+class GovernedDocument:
+    """Sanitized document enriched with authoritative manifest governance metadata."""
+
+    doc_id: str
+    file_name: str
+    file_path: Path
+    jenis: DocumentKind
+    status: DocumentStatus
+    berlaku_mulai: date | None
+    dicabut_oleh: str | None
+    mencabut: list[str]
+    clean_text: str
+    sanitization: SanitizationResult
+    status_label: str
+
+
+@dataclass(frozen=True)
+class GovernanceDiff:
+    """Reported discrepancy between regex-detected document text and manifest."""
+
+    doc_id: str
+    file_name: str
+    kind: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class GovernanceSnapshot:
+    """Complete governance scan output across `data/dokumen/`."""
+
+    documents: list[GovernedDocument]
+    diffs: list[GovernanceDiff] = field(default_factory=list)
+
+
+def extract_doc_id(file_path: Path) -> str:
+    """Extract canonical document ID (e.g. `D01` from `D01_pedoman_2025.md`)."""
+    match = _DOC_ID_PREFIX_RE.match(file_path.stem)
+    if match:
+        return match.group(1).upper()
+    return file_path.stem
+
+
+def detect_regex_proposals(clean_text: str) -> tuple[list[str], date | None]:
+    """Extract proposed revocation targets and effective date from sanitized text."""
+    revokes = sorted({m.upper() for m in _REVOKES_RE.findall(clean_text)})
+    proposed_date: date | None = None
+
+    iso_match = _EFFECTIVE_ISO_RE.search(clean_text)
+    if iso_match:
+        try:
+            proposed_date = date.fromisoformat(iso_match.group(1))
+        except ValueError:
+            proposed_date = None
+    else:
+        id_match = _EFFECTIVE_ID_RE.search(clean_text)
+        if id_match:
+            day_str, month_name, year_str = id_match.groups()
+            month = _INDONESIAN_MONTHS.get(month_name.lower())
+            if month is not None:
+                try:
+                    proposed_date = date(int(year_str), month, int(day_str))
+                except ValueError:
+                    proposed_date = None
+    return revokes, proposed_date
+
+
+def _build_status_label(
+    status: DocumentStatus,
+    berlaku_mulai: date | None,
+    dicabut_oleh: str | None,
+    revoker_effective: date | None = None,
+) -> str:
+    if status == "aktif":
+        return "AKTIF"
+    if status == "perlu_review":
+        return "PERLU REVIEW (BELUM DI MANIFEST)"
+    year_part = f"BERLAKU {berlaku_mulai.year}, " if berlaku_mulai else ""
+    since_part = f" SEJAK {revoker_effective.isoformat()}" if revoker_effective else ""
+    return f"[{year_part}DICABUT OLEH {dicabut_oleh}{since_part}]"
+
+
+def load_governed_documents(
+    docs_dir: Path,
+    *,
+    manifest_path: Path | None = None,
+    manifest_override: DocumentsManifestConfig | None = None,
+    security_log_path: Path | None = None,
+) -> GovernanceSnapshot:
+    """Scan `docs_dir`, sanitize each file, apply manifest authority, and report diffs."""
+    manifest = manifest_override or load_documents_manifest(manifest_path)
+    by_file = {entry.file: (doc_id, entry) for doc_id, entry in manifest.documents.items()}
+
+    documents: list[GovernedDocument] = []
+    diffs: list[GovernanceDiff] = []
+
+    if not docs_dir.is_dir():
+        return GovernanceSnapshot(documents=[], diffs=[])
+
+    files = sorted(
+        p
+        for p in docs_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_DOC_EXTENSIONS
+    )
+
+    for file_path in files:
+        raw_text = file_path.read_text(encoding="utf-8")
+        if file_path.name in by_file:
+            doc_id, entry = by_file[file_path.name]
+            status: DocumentStatus = entry.status
+            jenis: DocumentKind = entry.jenis
+            berlaku_mulai = entry.berlaku_mulai
+            dicabut_oleh = entry.dicabut_oleh
+            mencabut = list(entry.mencabut)
+        else:
+            doc_id = extract_doc_id(file_path)
+            entry = manifest.documents.get(doc_id)
+            if entry is not None:
+                status = entry.status
+                jenis = entry.jenis
+                berlaku_mulai = entry.berlaku_mulai
+                dicabut_oleh = entry.dicabut_oleh
+                mencabut = list(entry.mencabut)
+            else:
+                status = "perlu_review"
+                jenis = "lainnya"
+                berlaku_mulai = None
+                dicabut_oleh = None
+                mencabut = []
+                diffs.append(
+                    GovernanceDiff(
+                        doc_id=doc_id,
+                        file_name=file_path.name,
+                        kind="unmanifested_file",
+                        detail=(
+                            f"File {file_path.name} is not in documents_manifest.yaml; "
+                            "tagged as perlu_review."
+                        ),
+                    )
+                )
+
+        san = sanitize_document_text(
+            raw_text,
+            doc_id=doc_id,
+            file_name=file_path.name,
+            security_log_path=security_log_path,
+        )
+
+        # Compare regex proposals against manifest without modifying manifest
+        proposed_revokes, proposed_date = detect_regex_proposals(san.clean_text)
+        if status != "perlu_review":
+            if set(proposed_revokes) != set(mencabut):
+                diffs.append(
+                    GovernanceDiff(
+                        doc_id=doc_id,
+                        file_name=file_path.name,
+                        kind="revocation_mismatch",
+                        detail=(
+                            f"Regex detected mencabut={proposed_revokes} vs "
+                            f"manifest mencabut={sorted(mencabut)}."
+                        ),
+                    )
+                )
+            if proposed_date is not None and berlaku_mulai is not None and proposed_date != berlaku_mulai:
+                diffs.append(
+                    GovernanceDiff(
+                        doc_id=doc_id,
+                        file_name=file_path.name,
+                        kind="effective_date_mismatch",
+                        detail=(
+                            f"Regex detected berlaku_mulai={proposed_date.isoformat()} vs "
+                            f"manifest={berlaku_mulai.isoformat()}."
+                        ),
+                    )
+                )
+            for target_id in proposed_revokes:
+                target_entry = manifest.documents.get(target_id)
+                if target_entry and target_entry.status != "dicabut":
+                    diffs.append(
+                        GovernanceDiff(
+                            doc_id=target_id,
+                            file_name=target_entry.file,
+                            kind="target_not_revoked_in_manifest",
+                            detail=(
+                                f"{doc_id} proposes revoking {target_id}, but manifest still "
+                                f"marks {target_id} as status={target_entry.status!r}."
+                            ),
+                        )
+                    )
+
+        revoker_date = (
+            manifest.documents[dicabut_oleh].berlaku_mulai
+            if dicabut_oleh and dicabut_oleh in manifest.documents
+            else None
+        )
+        label = _build_status_label(status, berlaku_mulai, dicabut_oleh, revoker_date)
+
+        documents.append(
+            GovernedDocument(
+                doc_id=doc_id,
+                file_name=file_path.name,
+                file_path=file_path,
+                jenis=jenis,
+                status=status,
+                berlaku_mulai=berlaku_mulai,
+                dicabut_oleh=dicabut_oleh,
+                mencabut=mencabut,
+                clean_text=san.clean_text,
+                sanitization=san,
+                status_label=label,
+            )
+        )
+
+    return GovernanceSnapshot(documents=documents, diffs=diffs)
+
+
+def filter_documents_for_query(
+    documents: list[GovernedDocument],
+    query: str,
+    *,
+    as_of: date | None = None,
+    include_review: bool = True,
+) -> list[GovernedDocument]:
+    """Select documents eligible for retrieval based on manifest status and `as_of` query context.
+
+    - Standard queries return only `aktif` (plus `perlu_review` when `include_review=True`),
+      strictly excluding `dicabut` documents such as D01.
+    - Historical queries mentioning a past year (e.g. `2025`) or explicitly naming a revoked
+      doc ID (e.g. `D01`) include that historical document with its revocation label intact.
+    """
+    reference_date = as_of or date.today()
+    mentioned_years = {int(y) for y in _QUERY_YEAR_RE.findall(query)}
+    mentioned_doc_ids = {d.upper() for d in _QUERY_DOC_ID_RE.findall(query)}
+
+    historical_year_requested = any(y < reference_date.year for y in mentioned_years)
+
+    eligible: list[GovernedDocument] = []
+    for doc in documents:
+        if doc.status == "aktif":
+            eligible.append(doc)
+        elif doc.status == "perlu_review" and include_review:
+            eligible.append(doc)
+        elif doc.status == "dicabut":
+            explicit_doc_match = doc.doc_id.upper() in mentioned_doc_ids
+            historical_year_match = (
+                historical_year_requested
+                and doc.berlaku_mulai is not None
+                and doc.berlaku_mulai.year in mentioned_years
+            )
+            if explicit_doc_match or historical_year_match:
+                eligible.append(doc)
+
+    return eligible
