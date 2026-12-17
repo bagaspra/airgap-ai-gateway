@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Geist Sans";
+  src: url("/fonts/geist-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Sans";
+  src: url("/fonts/geist-sans-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Sans";
+  src: url("/fonts/geist-sans-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist-mono-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg-warm-paper: #fafaf9;
+  --bg-pure-sheet: #ffffff;
+  --bg-stone-panel: #f5f5f4;
+  --border-ledger: #e7e5e4;
+  --border-ledger-strong: #d6d3d1;
+  --text-obsidian: #09090b;
+  --text-slate: #57534e;
+  --text-muted-stone: #78716c;
+  --accent-teal: #0f766e;
+  --accent-teal-hover: #115e59;
+  --accent-teal-wash: #f0fdfa;
+  --accent-teal-border: #99f6e4;
+  --status-active-fg: #15803d;
+  --status-active-bg: #dcfce7;
+  --status-active-border: #86efac;
+  --status-review-fg: #b45309;
+  --status-review-bg: #fef3c7;
+  --status-review-border: #fcd34d;
+  --status-revoked-fg: #be123c;
+  --status-revoked-bg: #ffe4e6;
+  --status-revoked-border: #fda4af;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-warm-paper);
+    color: var(--text-obsidian);
+    font-family: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    caret-color: var(--accent-teal);
+  }
+
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono-ledger {
+    font-family: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #d6d3d1 #f5f5f4;
+  }
+}
+
+.tabular-nums-ledger {
+  font-family: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}

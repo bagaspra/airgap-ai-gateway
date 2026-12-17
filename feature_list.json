@@ -278,11 +278,11 @@
       "name": "Offline Operational Console UI (Vite + React + Tailwind + shadcn)",
       "description": "Build frontend/ implementing DESIGN.md ('The Audited Ledger Console': Warm Paper #FAFAF9, Deep Teal #0F766E, self-hosted .woff2 Geist Sans & Geist Mono tabular-nums, local better-icons Lucide SVGs, 0% CDN) with 3 workspaces, compiled into src/assistant/static/ and committed so reviewers can run the app without Node.",
       "behavior": "Committed src/assistant/static/ bundle is up to date with frontend/ sources, contains zero external URLs, passes impeccable detect, and renders the 3 demo workflows (Assistant & Governance, Calculator & Outbox, Gateway 401 Probe & Telemetry). The backend remains fully usable via curl/Swagger if the UI is absent.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F10"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T14:27:56Z on working tree on top of b49eb25 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: TypeScript Build, Zero-CDN & Design Checks",

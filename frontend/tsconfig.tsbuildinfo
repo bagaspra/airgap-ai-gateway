@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/assistantworkspace.tsx","./src/components/indicatorsworkspace.tsx","./src/components/securitytelemetryworkspace.tsx","./src/components/icons/lucideicons.tsx","./src/components/ui/primitives.tsx","./src/lib/api.ts","./src/lib/utils.ts"],"version":"5.9.3"}

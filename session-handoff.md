@@ -1,26 +1,26 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-17T21:54:00+08:00
-- **Current Objective:** `F10` verified and passing (`VCR = 10/10`, `53 passed`, `9/9` `demo-check` scenarios); next session activates `F11` (Offline Operational Console UI).
+- **Last Updated:** 2026-12-17T22:28:00+08:00
+- **Current Objective:** `F11` verified and passing (`VCR = 11/11`, `55 passed`); next session activates `F12` (Hardware Benchmark & Honest Held-Out Evaluation).
 
 ## Completed This Session
-- Implemented and verified `F10`:
-  - `src/assistant/app.py` (`:8001` FastAPI service with deterministic indicator intent routing, governance/re-index, outbox sync, server-side `401`/`200` Gateway probe, telemetry, and static UI mount)
-  - `manage.py` runtime ephemeral SHA-256 key auto-provisioning (`var/run/runtime_api_keys.yaml`) + 2 new `demo-check` scenarios (`assistant_security_probe`, `assistant_indicator_routing`)
-  - `tests/test_assistant_api.py` (`4 passed`) and `tests/e2e/test_assistant_stack.py` (`1 passed in 18.70s` across all 5 processes) + `manage.py demo-check` (`9/9 PASS`)
+- Implemented and verified `F11`:
+  - `frontend/` (Vite + React + TypeScript + Tailwind CSS + CVA primitives, self-hosted `.woff2` Geist Sans & Geist Mono, local `better-icons` Lucide SVGs, `0% CDN`)
+  - Compiled & committed `src/assistant/static/` served directly by FastAPI `:8001`
+  - `tests/test_ui_static.py` (`2 passed`) + `impeccable detect frontend/src` (`0` violations)
 
 ## Files Modified
-- `src/assistant/app.py`, `manage.py`
-- `tests/test_assistant_api.py`, `tests/e2e/test_assistant_stack.py`
+- `frontend/*`, `src/assistant/static/*`, `.impeccable/config.json`
+- `tests/test_ui_static.py`
 - `feature_list.json`, `PROGRESS.md`, `session-handoff.md`, `docs/quality-document.md`
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F10` -> `[VERIFIED] F10 -> passing` (Layer 1 + Layer 2 `4 passed` + Layer 3 `1 passed` + `manage.py demo-check` `9/9 PASS`).
+- `bash scripts/verify-feature.sh F11` -> `[VERIFIED] F11 -> passing` (Layer 1 + Layer 2 `2 passed in 1.28s`).
 
 ## Blockers
 - None.
 
 ## Next Session / Recommended Next Step
 1. Run `./init.sh` to confirm green baseline.
-2. `bash scripts/activate-feature.sh F11`.
-3. Build `frontend/` (Vite + React + Tailwind + shadcn, `0% CDN`, local Geist `.woff2` + `better-icons` `lucide:*` SVGs) per `DESIGN.md` & `impeccable`, compile into `src/assistant/static/`, run `impeccable detect frontend/src`, and verify with `tests/test_ui_static.py`.
+2. `bash scripts/activate-feature.sh F12`.
+3. Implement `scripts/benchmark.py` + `scripts/run_evaluation.py`, generate `reports/benchmark.json`, `reports/evaluation.json`, and `docs/hasil_uji_pertanyaan.md`, and verify with `tests/test_evaluation_report.py` & `tests/e2e/test_offline_stack.py`.
