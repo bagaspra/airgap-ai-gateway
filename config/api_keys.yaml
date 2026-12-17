@@ -1,0 +1,5 @@
+# API Keys Registry for Private AI Server Gateway (:8000)
+# SECURITY INVARIANT: Only SHA-256 hex digests (64 lowercase hex chars) are stored here.
+# Plaintext keys are NEVER persisted. Generate or rotate keys via `python scripts/new_key.py <app_name>`.
+version: 1
+keys: {}

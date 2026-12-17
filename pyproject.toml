@@ -1,0 +1,51 @@
+[project]
+name = "tata-private-ai-server"
+version = "0.1.0"
+description = "Air-gapped Private AI Server Gateway (:8000) & Office Document Assistant (:8001) — PT Tata Bisnis Solusi Assessment"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi==0.115.12",
+    "uvicorn[standard]==0.34.0",
+    "httpx==0.28.1",
+    "pydantic==2.11.1",
+    "pydantic-settings==2.8.1",
+    "python-dotenv==1.1.0",
+    "PyYAML==6.0.2",
+    "numpy==2.2.4",
+    "rank-bm25==0.2.2",
+    "psutil==7.0.0",
+    "sse-starlette==2.2.1",
+    "reportlab==4.3.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.5",
+    "pytest-asyncio==0.26.0",
+    "ruff==0.11.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [
+    ".venv",
+    "venv",
+    "node_modules",
+    "frontend",
+    "data",
+    "bin",
+    "models",
+    "var",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

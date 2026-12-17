@@ -1,32 +1,32 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-17T18:25:00+08:00
-- **Current Objective:** Feature list review applied — 13 features with real-process Layer 3 gates, and the feature state machine enforced by `scripts/feature_state.py`.
+- **Last Updated:** 2026-12-17T19:22:00+08:00
+- **Current Objective:** `F01` verified and passing (`VCR = 1/1`); next session activates `F02` (Offline Asset Provisioner & Windows-Safe Process Orchestrator).
 
 ## Completed This Session
-- Restructured `feature_list.json` from 10 to 13 features (ADR-008 in `DECISIONS.md`):
-  - `F03` Gateway Core / `F04` Gateway Operations (split).
-  - `F06` Evaluation Question Bank (calibration vs held-out, frozen before tuning).
-  - `F08` Grounded Answer Pipeline (prompt builder, chat client, guard) — previously unowned.
-  - `F09` outbox: deterministic fake-server tests in Layer 2, real `api_tiruan.py` + restart reconciliation in Layer 3.
-  - `F10` indicator questions answered from calculator output, never the LLM.
-  - `F11` committed UI bundle + impeccable detect in Layer 1 (`IMPECCABLE_BIN`).
-  - `F12` evaluation uses only the held-out set and records provenance.
-- Added `scripts/feature_state.py` and `scripts/activate-feature.sh`; rewrote `scripts/verify-feature.sh` (requires `active`, validates schema/WIP/dependencies, exports `$PY`, honest evidence about clean vs uncommitted tree); `clean-state-check.sh` step 3 now uses the shared validator; `make activate-feature F=<id>` added.
-- Updated `AGENTS.md` (activation/verification commands), `docs/quality-document.md`, `templates/*`, `PROGRESS.md`.
+- Provisioned `.venv` with Python 3.12.16 via `uv sync --dev` (35 packages).
+- Implemented `F01`:
+  - `pyproject.toml`, `.env.example`, `data/` + `data/SHA256SUMS`
+  - `config/api_keys.yaml`, `config/documents_manifest.yaml`, `config/indicator_rules.yaml`
+  - `src/common/__init__.py`, `src/common/auth.py`, `src/common/config.py`, `src/common/logging_utils.py`
+  - `scripts/new_key.py`
+  - `tests/test_common_auth.py`, `tests/test_data_integrity.py`
+- Passed `scripts/verify-feature.sh F01` (Layer 1 + Layer 2, `7 passed`).
 
 ## Files Modified
-- `feature_list.json`, `AGENTS.md`, `Makefile`, `DECISIONS.md`, `PROGRESS.md`, `session-handoff.md`
-- `scripts/verify-feature.sh`, `scripts/clean-state-check.sh`, `scripts/feature_state.py` (new), `scripts/activate-feature.sh` (new)
-- `docs/quality-document.md`, `templates/clean-state-checklist.md`, `templates/sprint-contract.md`
+- `pyproject.toml`, `.env.example`, `feature_list.json`, `PROGRESS.md`, `session-handoff.md`, `docs/quality-document.md`
+- `data/*`, `data/SHA256SUMS`
+- `config/api_keys.yaml`, `config/documents_manifest.yaml`, `config/indicator_rules.yaml`
+- `src/__init__.py`, `src/common/*`, `scripts/new_key.py`
+- `tests/__init__.py`, `tests/test_common_auth.py`, `tests/test_data_integrity.py`
 
 ## Verification Evidence
-- Gate behaviour exercised manually (refuse not_started verify, refuse unmet dependencies, refuse second active feature, Layer 1 failure shows repair); `feature_list.json` restored to all `not_started` afterwards. `./init.sh` passes.
+- `bash scripts/verify-feature.sh F01` -> `[VERIFIED] F01 -> passing` (`7 passed in 1.21s`, 0 ruff/arch violations).
 
 ## Blockers
-- None. `bash` resolves to WSL; its `python3` lacks pytest/ruff, so create `.venv` during `F01`.
+- None.
 
 ## Next Session / Recommended Next Step
 1. Run `./init.sh` to confirm green baseline.
-2. `make activate-feature F=F01`.
-3. Implement `F01` (uv project + ruff config, config YAML schemas, `scripts/new_key.py`, copy `data/` with `data/SHA256SUMS` from the original package), then `make verify-feature F=F01`.
+2. `bash scripts/activate-feature.sh F02`.
+3. Implement `F02`: pin `llama-server` (`bXXXX`), `Qwen3-4B-Instruct-2507` Q4_K_M GGUF, and `bge-m3` GGUF in `config/assets.yaml`, write `scripts/setup_assets.py` + `manage.py`, and run `verify-feature.sh F02`.

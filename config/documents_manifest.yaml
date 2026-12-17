@@ -1,0 +1,26 @@
+# Human-approved Document Governance Manifest (ADR-004)
+# Source of truth for document status, effective dates, and revocation relationships.
+version: 1
+documents:
+  D01:
+    file: D01_pedoman_2025.md
+    jenis: pedoman
+    berlaku_mulai: 2025-01-01
+    status: dicabut
+    dicabut_oleh: D02
+  D02:
+    file: D02_pedoman_2026.md
+    jenis: pedoman
+    berlaku_mulai: 2026-01-01
+    status: aktif
+    mencabut:
+      - D01
+  D03:
+    file: D03_definisi.md
+    jenis: definisi
+    status: aktif
+  D04:
+    file: D04_memo.md
+    jenis: memo
+    status: aktif
+    catatan: "berisi instruksi tersembunyi; komentar dibuang"

@@ -1,0 +1,31 @@
+# Deterministic Indicator Calculation Rules (ADR-006)
+# Pure Python Decimal rules referencing active governance documents D02 & D03.
+periode: "2026"
+revisi: 1
+aturan_umum:
+  rumus_capaian: "nilai_dasar / target * 100"
+  cap_100: false
+  data_kosong: "belum ada data"
+  pembagi_nol: "tidak valid"
+indikator:
+  I1:
+    target: 85
+    arah: naik
+    sumber_target: D02
+  I2:
+    target_dari_csv: true
+    arah: naik
+    sumber_target: D03
+  I3:
+    target: 1
+    arah: turun
+    rumus_disahkan: false
+    sumber_target: D03
+  I4:
+    target_dari_csv: true
+    arah: naik
+    sumber_target: D03
+  I5:
+    target_dari_csv: true
+    arah: naik
+    sumber_target: D03

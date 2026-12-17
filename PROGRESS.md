@@ -1,33 +1,31 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-17T18:25:00+08:00
-- **Current Objective:** Feature list restructured (13 features, Layer 3 against real processes) and feature state machine enforced in code; ready to activate `F01`.
+- **Last Updated:** 2026-12-17T19:22:00+08:00
+- **Current Objective:** `F01` (Workspace Foundation, Config Schemas & Key Hashing CLI) is `passing`; ready to activate `F02` (Offline Asset Provisioner & Windows-Safe Process Orchestrator).
 
 ## Current State
-- **Last commit:** see `git log -1` (harness restructure commit on top of `dec9029`) | `./init.sh`: passing
-- **Active Feature:** None (`WIP=0`, all 13 features in `feature_list.json` are `not_started`)
-- **Test Status:** No application tests yet (`VCR = 0/0`); harness gates exercised manually (see evidence)
+- **Last commit:** pending F01 commit on top of `72c118e` | `make check` / `clean-state-check.sh`: passing
+- **Active Feature:** None (`WIP=0`, `F01` is `passing`, `F02`–`F13` are `not_started`)
+- **Test Status:** `7 passed` (`tests/test_common_auth.py`, `tests/test_data_integrity.py`) | `VCR = 1/1` (`1.00`)
 
 ## In Progress
-- Nothing active. Next session starts `F01`.
+- Nothing active. Ready to start `F02`.
 
 ## What Changed Recently
-- **Feature list restructure (ADR-008):** 10 → 13 features. Gateway split into `F03` (auth/proxy/audit) and `F04` (queue/rate limit/telemetry); new `F06` (frozen evaluation bank: calibration vs held-out) and `F08` (prompt builder + chat client + guard). Every cross-process feature now has a Layer 3 against real `llama-server` / `api_tiruan.py`. `F10` must route indicator questions to the calculator. `F11` commits the built UI bundle. Fields `status` and `verification` removed (use `state` and `layers`).
-- **Harness gates:** new `scripts/feature_state.py` (schema validation, activate, check-verifiable, mark-passing) used by new `scripts/activate-feature.sh` (`make activate-feature F=<id>`), `scripts/verify-feature.sh`, and `scripts/clean-state-check.sh`. Layer commands use the exported `$PY` and run `ruff check` in Layer 1.
-- Earlier: Architecture Blueprint Revisi 2 and UI Design System ("The Audited Ledger Console").
+- **Completed `F01`**:
+  - Created `pyproject.toml` (Python 3.12, `uv`, pinned runtime & dev deps, `ruff` config) and `.env.example`, synced `.venv` (35 packages).
+  - Copied original assessment `data/` untouched with `data/SHA256SUMS` byte-for-byte manifest.
+  - Added `config/api_keys.yaml` (hashes-only invariant), `config/documents_manifest.yaml`, and `config/indicator_rules.yaml`.
+  - Implemented `src/common/` (`config.py`, `auth.py`, `logging_utils.py`) and `scripts/new_key.py` CLI (`secrets.token_urlsafe(32)`, SHA-256 + `hmac.compare_digest`).
 
 ## Verification Evidence
-- `python3 scripts/feature_state.py validate` → `OK: 13 features tracked, passing=0, active=[]`
-- `bash scripts/verify-feature.sh F01` on a `not_started` feature → refused (`no skipping states`), exit 1
-- `bash scripts/activate-feature.sh F02` → refused (`depends on non-passing features: ['F01']`), exit 1
-- `activate F01` → OK; then `activate F05` → refused (`WIP=1: F01 is still active`); state restored afterwards
-- `verify-feature F01` while active → stops at Layer 1 with repair guidance (no code yet, expected)
-- `feature_state.py layers F11` → 4 tab-separated fields per layer (no TSV breakage)
-- `./init.sh` → Clean State Check PASSED
+- `bash scripts/verify-feature.sh F01`:
+  - Layer 1 (`check-arch.sh`, `ruff check`, `compileall`): PASSED (`7` arch rules, `0` violations).
+  - Layer 2 (`pytest tests/test_common_auth.py tests/test_data_integrity.py -q`): `7 passed in 1.21s`.
+  - `F01` transitioned to `state="passing"`.
 
 ## Blockers
-- None. Note: `bash` on this machine is WSL; system `python3` there has no pytest/ruff. Create `.venv` in `F01` (gates prefer `.venv/Scripts/python.exe`).
+- None.
 
 ## Next Steps
-- **Recommended Next Step:** `make activate-feature F=F01` (or `bash scripts/activate-feature.sh F01`), then implement Workspace Foundation incl. `data/SHA256SUMS` from the original package and ruff config.
-- Continue `F02`–`F13` with `WIP=1`; download assets in `F02` while online.
+- **Recommended Next Step:** `make activate-feature F=F02` (`bash scripts/activate-feature.sh F02`), then implement `scripts/setup_assets.py` + `config/assets.yaml` + `manage.py` (with Windows `CREATE_NEW_PROCESS_GROUP` / `taskkill /T /F`, `var/run/<name>.pid`, and pluggable `demo-check`).
