@@ -1,0 +1,34 @@
+# Local AI binaries & GGUF models (provisioned once via scripts/setup_assets.py)
+bin/
+models/
+
+# Runtime databases, local indices, and audit logs
+var/
+logs/
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend build caches (compiled output in src/assistant/static/ is tracked or built)
+frontend/node_modules/
+node_modules/
+
+# Secrets & machine-local configs
+.env
+.impeccable/config.local.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+
+# Harness runtime session traces (directory tracked via .gitkeep)
+.harness/traces/traces.jsonl
+
+# Debug & temporary artifacts
+*.tmp
+*.bak
+debug_*

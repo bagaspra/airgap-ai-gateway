@@ -1,0 +1,45 @@
+# Architectural Decision Records (DECISIONS.md)
+
+Dokumen ini mencatat keputusan arsitektur utama beserta alasan teknis dan konsekuensinya agar konteks lintas sesi tetap utuh.
+
+---
+
+## ADR-001: Memilih `Qwen3-4B-Instruct-2507` (Apache-2.0) & `bge-m3` (MIT) via `llama-server`
+- **Status:** Accepted (2026-12-17)
+- **Konteks:** Skenario soal adalah kantor konsultan komersial (30 orang) tanpa GPU diskrit (mesin demo memiliki CPU 16 thread, RAM ~28 GB usable, iGPU AMD Radeon 780M) dan wajib berjalan 100% offline. `Qwen2.5-3B` berlisensi *Qwen Research* (non-komersial).
+- **Keputusan:** Menggunakan `Qwen3-4B-Instruct-2507` Q4_K_M (**Apache-2.0**) pada `llama-server` `:8081` (akselerasi Vulkan / fallback CPU) dan `bge-m3` GGUF (**MIT**) pada `llama-server --embedding` `:8082`.
+- **Alasan:** Aman secara hukum untuk penggunaan komersial kantor konsultan, kualitas instruksi bahasa Indonesia tajam di kelas 4B, serta memusatkan seluruh beban inferensi dan embedding di belakang Gateway `:8000` tanpa pustaka Python yang diam-diam mengunduh model Hugging Face saat offline.
+
+## ADR-002: Pemisahan Fisik AI Gateway (`:8000`) dan Aplikasi Asisten (`:8001`)
+- **Status:** Accepted (2026-12-17)
+- **Konteks:** Bagian 1 meminta server AI pribadi yang bisa dipakai *beberapa aplikasi kantor* dengan kunci akses, sedangkan Bagian 2 meminta asisten dokumen *di atas server itu*.
+- **Keputusan:** Memisahkan AI Gateway (`:8000`, OpenAI-compatible `/v1/chat/completions`, `/v1/embeddings`, `/v1/models`, `/v1/telemetry`) dari Asisten Dokumen (`:8001`). Asisten memanggil `:8000` melalui HTTP menggunakan kunci `app_dokumen` yang dipegang di sisi server saja.
+- **Alasan:** Membuktikan secara nyata arsitektur multi-aplikasi, memudahkan migrasi produksi ke LiteLLM Proxy tanpa mengubah klien, dan mencegah kunci API bocor ke browser.
+
+## ADR-003: Penyimpanan Hash Kunci API (`SHA-256`) & Audit Tanpa Isi Prompt
+- **Status:** Accepted (2026-12-17)
+- **Keputusan:** `config/api_keys.yaml` hanya menyimpan `sha256(key) -> nama_aplikasi` (divalidasi dengan `hmac.compare_digest`), sementara `logs/gateway_audit.jsonl` hanya mencatat metadata waktu, aplikasi, status, token, TTFT, latensi, dan `tok/s` tanpa isi prompt maupun jawaban.
+- **Alasan:** Kebocoran file konfigurasi atau file log operasional tidak boleh membocorkan kunci akses maupun isi dokumen rahasia klien konsultan.
+
+## ADR-004: Governance Dokumen Berbasis Manifest + Validitas Tanggal (`as-of`)
+- **Status:** Accepted (2026-12-17)
+- **Konteks:** `D02` (2026) mencabut `D01` (2025). Mengandalkan LLM 4B atau regex semata rawan salah mengutip target 80% vs 85%.
+- **Keputusan:** Sumber kebenaran status dokumen adalah `config/documents_manifest.yaml` yang dikurasi manusia, dilengkapi deteksi regex otomatis saat `reindex` yang memberi status `perlu_review` pada dokumen baru dan filter tanggal berlaku (`as-of`).
+- **Alasan:** Menjamin dokumen yang sudah dicabut tidak pernah terambil pada pertanyaan standar, namun tetap memungkinkan pertanyaan historis ("tahun 2025") dijawab secara akurat lengkap dengan label pencabutan.
+
+## ADR-005: Ambang Skor Absolut untuk Gerbang "Tidak Tahu" + Validasi Output `guard.py`
+- **Status:** Accepted (2026-12-17)
+- **Konteks:** Reciprocal Rank Fusion (RRF) hanya memberi skor berbasis urutan peringkat, sehingga pertanyaan di luar korpus tetap menempatkan dokumen acak di peringkat #1.
+- **Keputusan:** Menggunakan RRF hanya untuk pengurutan, tetapi memakai ambang absolut (`cosine >= tau_dense` atau `BM25 >= tau_bm25` + kecocokan kode eksak) untuk meloloskan kandidat, diikuti generasi JSON terstruktur (`response_format`) dan validasi kode di `guard.py` terhadap sitasi dan angka persen.
+- **Alasan:** Mencegah halusinasi sebelum maupun sesudah pemanggilan LLM.
+
+## ADR-006: Kalkulator `Decimal` Murni & SQLite Outbox Pattern dengan Business Idempotency-Key
+- **Status:** Accepted (2026-12-17)
+- **Konteks:** `indikator.csv` memiliki 5 kasus batas (`I1` target kosong merujuk `D02`=85%, `I2` >100% tidak di-cap, `I3` rumus belum disahkan, `I4` data kosong ≠ nol, `I5` pembagi nol = tidak valid) dan `api_tiruan.py` gagal `503` secara acak (30%).
+- **Keputusan:** Menghitung seluruh angka di `calculator.py` memakai `Decimal` (`ROUND_HALF_UP`) berdasarkan `config/indicator_rules.yaml`, lalu menyimpan ke `var/outbox.sqlite` sebelum pengiriman dengan `Idempotency-Key = sha256("tata-indikator:{periode}:{kode}:rev{revisi}")` dan retry *exponential backoff + full jitter* khusus error transien (`503`/timeout).
+- **Alasan:** Bebas duplikasi data meskipun proses crash, restart, atau di-retry berkali-kali.
+
+## ADR-007: Stack UI Vite + React + Tailwind + shadcn/ui Terkompilasi Offline (`0% CDN`)
+- **Status:** Accepted (2026-12-17)
+- **Keputusan:** Membangun konsol operasional `:8001` di `frontend/` dengan Vite, React, TypeScript, Tailwind CSS, dan shadcn/ui mengikuti Design System **"The Audited Ledger Console"** (`DESIGN.md`), membundel font `.woff2` (**Geist Sans + Geist Mono**) dan ikon SVG lokal (**Lucide** via `better-icons`), lalu mengompilasinya ke `src/assistant/static/`.
+- **Alasan:** Memberikan kualitas UI modern yang konsisten dan responsif namun tetap dilayani langsung oleh satu proses FastAPI `:8001` tanpa butuh koneksi internet atau dev server Node saat demo wawancara offline.

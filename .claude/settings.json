@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash scripts/*)",
+      "Bash(./init.sh)",
+      "Bash(make *)",
+      "Bash(uv *)",
+      "Bash(pytest *)",
+      "Bash(npx better-icons *)"
+    ],
+    "deny": [
+      "Bash(rm -rf /)",
+      "Read(.env)"
+    ]
+  }
+}

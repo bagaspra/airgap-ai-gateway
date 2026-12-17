@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "ARCH-001",
+      "description": "src/common must remain pure and never import src.gateway, src.assistant, or fastapi.",
+      "check": {
+        "path": "src/common",
+        "extensions": [".py"],
+        "forbidden_regex": "^\\s*(from|import)\\s+(src\\.gateway|src\\.assistant|fastapi)\\b"
+      },
+      "expect": "zero_matches",
+      "what": "src/common imported an application-layer module or FastAPI.",
+      "why": "src/common is shared across independent processes (:8000 and :8001) and CLI scripts; coupling it creates circular dependencies.",
+      "fix": "Move web or service-specific logic out of src/common into src/gateway or src/assistant."
+    },
+    {
+      "id": "ARCH-002",
+      "description": "src/assistant (:8001) must never import src/gateway (:8000) or connect directly to llama-server ports :8081/:8082.",
+      "check": {
+        "path": "src/assistant",
+        "extensions": [".py"],
+        "forbidden_regex": "(^\\s*(from|import)\\s+src\\.gateway\\b|127\\.0\\.0\\.1:808[12]|localhost:808[12])"
+      },
+      "expect": "zero_matches",
+      "what": "src/assistant bypassed the Private AI Gateway (:8000) by importing src.gateway or referencing :8081/:8082 directly.",
+      "why": "Assistant is an office client application built ON TOP of the Private AI Server; all chat and embedding calls must pass through Gateway :8000 with Bearer app_dokumen authentication.",
+      "fix": "Call Gateway endpoints (http://127.0.0.1:8000/v1/chat/completions and /v1/embeddings) via HTTP client with APP_DOKUMEN_API_KEY."
+    },
+    {
+      "id": "ARCH-003",
+      "description": "src/gateway (:8000) must never import src/assistant (:8001).",
+      "check": {
+        "path": "src/gateway",
+        "extensions": [".py"],
+        "forbidden_regex": "^\\s*(from|import)\\s+src\\.assistant\\b"
+      },
+      "expect": "zero_matches",
+      "what": "src/gateway imported code from src.assistant.",
+      "why": "Gateway is an application-agnostic Private AI Server shared by multiple office apps (app_hr, app_dokumen, curl).",
+      "fix": "Keep Gateway OpenAI-compatible and move document/indicator logic to src/assistant."
+    },
+    {
+      "id": "ARCH-004",
+      "description": "Zero external cloud AI SDKs in runtime source code (src/).",
+      "check": {
+        "path": "src",
+        "extensions": [".py"],
+        "forbidden_regex": "^\\s*(from|import)\\s+(anthropic|google\\.generativeai|google\\.genai|cohere|replicate|groq|mistralai)\\b"
+      },
+      "expect": "zero_matches",
+      "what": "An external cloud AI SDK was imported inside src/.",
+      "why": "Assessment Bagian 1 & 4 strictly forbid calling external AI services outside the local machine.",
+      "fix": "Remove cloud SDK imports and route all inference/embedding through local llama-server via Gateway."
+    },
+    {
+      "id": "ARCH-005",
+      "description": "Deterministic indicator calculator (src/assistant/calculator.py) must never import HTTP clients or LLM modules.",
+      "check": {
+        "path": "src/assistant",
+        "files": ["calculator.py"],
+        "extensions": [".py"],
+        "forbidden_regex": "^\\s*(from|import)\\s+(httpx|requests|aiohttp|openai|src\\.assistant\\.retrieval|src\\.assistant\\.guard)\\b"
+      },
+      "expect": "zero_matches",
+      "what": "calculator.py imported an HTTP client or LLM/RAG module.",
+      "why": "Bagian 2 mandates: 'Hitung capaian tiap baris di indikator.csv dengan kode, bukan oleh model.'",
+      "fix": "Keep calculator.py 100% pure Python Decimal arithmetic driven solely by config/indicator_rules.yaml."
+    },
+    {
+      "id": "ARCH-006",
+      "description": "Frontend and compiled static UI must have 0% external CDN links (Google Fonts, Iconify runtime API, unpkg, jsdelivr).",
+      "check": {
+        "path": "frontend",
+        "extensions": [".html", ".ts", ".tsx", ".css"],
+        "forbidden_regex": "https?://(fonts\\.googleapis\\.com|fonts\\.gstatic\\.com|api\\.iconify\\.design|cdn\\.jsdelivr\\.net|unpkg\\.com)"
+      },
+      "expect": "zero_matches",
+      "what": "External CDN or runtime icon/font API URL detected in frontend/.",
+      "why": "Live interview runs with Wi-Fi OFF; external font or icon fetches break offline rendering and violate DESIGN.md.",
+      "fix": "Bundle Geist .woff2 files locally in frontend/public/fonts/ and inline local Lucide SVGs retrieved at build time via better-icons."
+    },
+    {
+      "id": "ARCH-007",
+      "description": "Frontend must never bundle server-side API keys (VITE_API_KEY / APP_DOKUMEN_API_KEY).",
+      "check": {
+        "path": "frontend",
+        "extensions": [".ts", ".tsx", ".env"],
+        "forbidden_regex": "(VITE_API_KEY|VITE_GATEWAY_KEY|APP_DOKUMEN_API_KEY)"
+      },
+      "expect": "zero_matches",
+      "what": "An API key environment variable was referenced in frontend code.",
+      "why": "Revisi 2 Architecture requires :8001 to hold app_dokumen credentials strictly server-side so secrets never leak to the browser.",
+      "fix": "Route browser requests through FastAPI :8001 server endpoints instead of embedding Gateway keys in frontend bundles."
+    }
+  ]
+}

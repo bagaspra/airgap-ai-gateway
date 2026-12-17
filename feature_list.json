@@ -1,0 +1,245 @@
+{
+  "project": "tata-private-ai-server",
+  "features": [
+    {
+      "id": "F01",
+      "name": "Workspace Foundation, Config Schemas & Key Hashing CLI",
+      "description": "Set up pyproject.toml (Python 3.12), copy untouched assessment data/, define config/api_keys.yaml, documents_manifest.yaml, indicator_rules.yaml, src/common/ utilities, and scripts/new_key.py (SHA-256 hashed keys).",
+      "behavior": "Common config loads cleanly, assessment data files exist unmodified, and scripts/new_key.py generates URL-safe tokens while persisting only SHA-256 hashes with constant-time verification.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": [],
+      "verification": "pytest tests/test_common_auth.py && bash scripts/check-arch.sh",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src scripts",
+          "repair": "Fix import boundary violations reported by scripts/check-arch.sh or syntax errors in src/common and scripts/new_key.py."
+        },
+        {
+          "label": "Layer 2: Config & Key Hashing Unit Tests",
+          "cmd": "pytest tests/test_common_auth.py -q",
+          "repair": "Ensure config/*.yaml schemas parse via Pydantic and hmac.compare_digest validates SHA-256 key hashes without storing plaintext keys."
+        }
+      ]
+    },
+    {
+      "id": "F02",
+      "name": "Offline Asset Provisioner & Multi-Process Orchestrator",
+      "description": "Implement scripts/setup_assets.py (downloads llama-server.exe, Qwen3-4B-Instruct-2507 Q4_K_M GGUF, and bge-m3 GGUF with SHA-256 verification) and manage.py (start/stop/status/demo-check with HF_HUB_OFFLINE=1).",
+      "behavior": "setup_assets.py caches and verifies local binaries/models once; manage.py manages lifecycle and health checks for :8081, :8082, :8000, :8099, and :8001 offline.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F01"],
+      "verification": "pytest tests/test_manage_assets.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q manage.py scripts",
+          "repair": "Resolve syntax or boundary issues in manage.py and scripts/setup_assets.py."
+        },
+        {
+          "label": "Layer 2: Orchestrator & Checksum Verification Tests",
+          "cmd": "pytest tests/test_manage_assets.py -q",
+          "repair": "Verify manage.py sets offline env vars, binds llama-server strictly to 127.0.0.1 with internal --api-key, and tracks PIDs cleanly."
+        }
+      ]
+    },
+    {
+      "id": "F03",
+      "name": "Private AI Server Gateway (:8000)",
+      "description": "Build FastAPI Gateway on :8000 with Bearer hash auth (401 + WWW-Authenticate), bounded semaphore queue (429 + Retry-After), token-bucket rate limit, /v1/chat/completions (JSON + SSE), /v1/embeddings, /v1/models, /v1/telemetry (llama-server PID RSS, TTFT, timings), and prompt-free logs/gateway_audit.jsonl.",
+      "behavior": "Requests without valid Bearer keys receive 401; valid app keys proxy strictly to loopback :8081/:8082 while logging app name, TTFT, tok/s, and RSS memory without recording prompt or response text.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F01", "F02"],
+      "verification": "pytest tests/test_gateway.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/gateway",
+          "repair": "Ensure src/gateway has zero cloud SDK imports, zero src.assistant imports, and never logs prompt/message fields."
+        },
+        {
+          "label": "Layer 2: Gateway Auth, Queue, SSE & Privacy Audit Tests",
+          "cmd": "pytest tests/test_gateway.py -q",
+          "repair": "Check 401 WWW-Authenticate header on missing/invalid keys, 429 on full queue, SSE TTFT measurement, and absence of prompt strings in gateway_audit.jsonl."
+        }
+      ]
+    },
+    {
+      "id": "F04",
+      "name": "Document Registry Governance & Prompt-Injection Sanitizer",
+      "description": "Implement src/assistant/governance.py (documents_manifest.yaml authority, as-of date filtering, regex revocation diffing, perlu_review tagging for unmanifested files) and sanitizer.py (HTML comment & zero-width stripping + logs/security_warnings.jsonl audit).",
+      "behavior": "D01 is excluded from current-date active queries but retrievable with revocation notice for 2025 historical queries; D04 hidden HTML prompt injection is stripped and logged while preserving its valid quarterly deadline sentence; unknown new files receive status perlu_review.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F01"],
+      "verification": "pytest tests/test_governance_sanitizer.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
+          "repair": "Fix syntax or module boundary errors in governance.py and sanitizer.py."
+        },
+        {
+          "label": "Layer 2: Manifest, As-Of & D04 Sanitization Tests",
+          "cmd": "pytest tests/test_governance_sanitizer.py -q",
+          "repair": "Ensure D01/D02 as-of date filtering, new file perlu_review detection, and D04 comment stripping + security_warnings.jsonl emission pass all assertions."
+        }
+      ]
+    },
+    {
+      "id": "F05",
+      "name": "Hybrid Retrieval, Absolute Unknown Threshold & Citation Guard",
+      "description": "Implement src/assistant/retrieval.py (line/paragraph chunking, bge-m3 dense vectors via Gateway /v1/embeddings + BM25 + RRF ranking + absolute cosine/BM25 threshold gate) and guard.py (JSON schema response validation, retrieved-source check, percentage hallucination check, revoked citation labeling).",
+      "behavior": "Out-of-domain queries short-circuit to 'tidak tahu' via absolute score threshold without LLM hallucination; valid queries cite verified retrieved documents and reject ungrounded numbers or fabricated doc IDs.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F03", "F04"],
+      "verification": "pytest tests/test_retrieval_guard.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
+          "repair": "Ensure retrieval.py calls Gateway /v1/embeddings over HTTP rather than importing local embedding libraries."
+        },
+        {
+          "label": "Layer 2: Hybrid Retrieval Threshold & Output Guard Tests",
+          "cmd": "pytest tests/test_retrieval_guard.py -q",
+          "repair": "Verify absolute cosine/BM25 threshold rejects irrelevant top-1 RRF hits and guard.py rejects citations not present in retrieved chunks."
+        }
+      ]
+    },
+    {
+      "id": "F06",
+      "name": "Deterministic Indicator Calculator & SQLite Outbox Sync",
+      "description": "Implement src/assistant/calculator.py (pure Decimal ROUND_HALF_UP calculation of indikator.csv using indicator_rules.yaml) and outbox.py (var/outbox.sqlite persistence, business Idempotency-Key sha256('tata-indikator:{periode}:{kode}:rev{revisi}'), exponential backoff + full jitter on 503/timeout, fail-fast on 400/422, and GET :8099/ reconciliation).",
+      "behavior": "I1=96.47 (D02 target 85%), I2=128.89 (uncapped), I3=null ('rumus belum disahkan'), I4=null ('belum ada data'), I5=null ('tidak valid'); repeated sync runs against random 30% 503 errors converge to exactly 5 unique entries in api_tiruan.py.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F01"],
+      "verification": "pytest tests/test_calculator_outbox.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
+          "repair": "Verify calculator.py has zero LLM or HTTP imports."
+        },
+        {
+          "label": "Layer 2: Truth-Table Decimal & 503 Idempotent Outbox Tests",
+          "cmd": "pytest tests/test_calculator_outbox.py -q",
+          "repair": "Check exact Decimal rounding on I1-I5 and confirm outbox retries 503 with identical Idempotency-Key yielding 5 unique records on GET /."
+        }
+      ]
+    },
+    {
+      "id": "F07",
+      "name": "Document Assistant FastAPI Service (:8001)",
+      "description": "Assemble src/assistant/app.py on :8001 uniting Q&A, Re-index, Document Governance Registry, Indicator Calculation & Outbox Sync, Server-Side Gateway Security Probe (401 vs 200 without leaking app_dokumen key to browser), and static UI hosting.",
+      "behavior": "Assistant API serves grounded answers, governance status, indicator outbox operations, and server-side security test results while keeping app_dokumen credentials strictly server-side.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F03", "F05", "F06"],
+      "verification": "pytest tests/test_assistant_api.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static & Architecture Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q src/assistant",
+          "repair": "Fix FastAPI schema or boundary errors in src/assistant."
+        },
+        {
+          "label": "Layer 2: Assistant Endpoints & Secret Non-Exposure Tests",
+          "cmd": "pytest tests/test_assistant_api.py -q",
+          "repair": "Confirm API responses never leak app_dokumen Bearer tokens and properly orchestrate retrieval, guard, calculator, and outbox modules."
+        }
+      ]
+    },
+    {
+      "id": "F08",
+      "name": "Offline Operational Console UI (Vite + React + Tailwind + shadcn)",
+      "description": "Build frontend/ implementing DESIGN.md ('The Audited Ledger Console': Warm Paper #FAFAF9, Deep Teal #0F766E, self-hosted .woff2 Geist Sans & Geist Mono tabular-nums, local better-icons Lucide SVGs, 0% CDN) with 3 workspaces and compile into src/assistant/static/.",
+      "behavior": "UI builds cleanly to src/assistant/static/ with zero external URLs, passes impeccable detect checks, and renders all 3 live demo workflows (Assistant & Governance, Calculator & Outbox, Gateway 401 Probe & Telemetry).",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F07"],
+      "verification": "cd frontend && npm run build && cd .. && bash scripts/check-arch.sh",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: TypeScript, Vite Build & Zero-CDN Arch Check",
+          "cmd": "cd frontend && npm run build && cd .. && bash scripts/check-arch.sh",
+          "repair": "Fix TypeScript/Tailwind build issues or remove any external CDN links / emoji icons flagged by check-arch.sh."
+        },
+        {
+          "label": "Layer 2: Static Bundle Delivery via FastAPI :8001",
+          "cmd": "pytest tests/test_ui_static.py -q",
+          "repair": "Verify FastAPI :8001 serves index.html, local .woff2 fonts, and bundled assets with HTTP 200 and zero external network references."
+        }
+      ]
+    },
+    {
+      "id": "F09",
+      "name": "Hardware Benchmark & Honest 12+ Question Evaluation Suite",
+      "description": "Implement scripts/benchmark.py (measuring real CPU/Vulkan llama-server RSS RAM, TTFT, and tok/s) and scripts/run_evaluation.py (>=12 Indonesian test questions covering active rules, D01 revocation, D04 prompt injection, out-of-scope 'tidak tahu', and indicator facts) generating docs/hasil_uji_pertanyaan.md.",
+      "behavior": "Real offline execution against local models produces reproducible JSON reports and an unvarnished docs/hasil_uji_pertanyaan.md documenting threshold calibration, successes, and actual failure/edge cases.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F02", "F03", "F07"],
+      "verification": "pytest tests/e2e/test_offline_stack.py",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Static Check",
+          "cmd": "bash scripts/check-arch.sh && python -m compileall -q scripts tests",
+          "repair": "Fix syntax errors in benchmark.py or run_evaluation.py."
+        },
+        {
+          "label": "Layer 2: Report Schema & Calibration Verification",
+          "cmd": "pytest tests/test_evaluation_report.py -q",
+          "repair": "Ensure reports/benchmark.json and docs/hasil_uji_pertanyaan.md contain real measured metrics and >=12 evaluated questions."
+        },
+        {
+          "label": "Layer 3: Cross-Process Offline E2E Verification",
+          "cmd": "pytest tests/e2e/test_offline_stack.py -q",
+          "repair": "Start local stack via manage.py and resolve any cross-process failure across :8081, :8082, :8000, :8001, and :8099."
+        }
+      ]
+    },
+    {
+      "id": "F10",
+      "name": "Two-Page Executive/Technical Brief, PDF & Final Demo Check",
+      "description": "Author docs/penjelasan_2_halaman.md (Page 1: Technical architecture, model/hardware rationale, RAG vs long-context vs fine-tuning, security & monitoring; Page 2: Non-technical leadership brief on benefits, risks, 30-person office cost/timeline, prerequisites, non-promises), generate exact 2-page docs/Penjelasan_AI_Pribadi_2Halaman.pdf, and finalize README.md (offline runbook, AI tool disclosure, unimplemented items).",
+      "behavior": "PDF renders to strictly 2 pages, README covers every submission requirement honestly, and manage.py demo-check passes all air-gapped interview scenarios.",
+      "status": "not_started",
+      "state": "not_started",
+      "dependencies": ["F08", "F09"],
+      "verification": "pytest tests/test_deliverables.py && bash scripts/clean-state-check.sh .",
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Deliverable Presence & PDF Page-Count Check",
+          "cmd": "pytest tests/test_deliverables.py -q",
+          "repair": "Ensure Penjelasan_AI_Pribadi_2Halaman.pdf has exactly 2 pages and README.md includes AI usage disclosure and 'belum sempat' section."
+        },
+        {
+          "label": "Layer 2: Clean State Check",
+          "cmd": "bash scripts/clean-state-check.sh .",
+          "repair": "Clean leftover debug files, update PROGRESS.md and docs/quality-document.md, and ensure git workspace is clean."
+        },
+        {
+          "label": "Layer 3: End-to-End Demo Readiness Gate",
+          "cmd": "python manage.py demo-check",
+          "repair": "Fix any failing health check, 401 probe, RAG citation test, or 5-row idempotent indicator sync reported by demo-check."
+        }
+      ]
+    }
+  ]
+}
