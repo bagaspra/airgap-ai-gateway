@@ -139,11 +139,11 @@
       "name": "Evaluation Question Bank (Calibration vs Held-Out)",
       "description": "Author eval/questions.yaml before any retrieval tuning: a calibration set used only to tune thresholds, and a separate held-out set (>=12 Indonesian questions) used only for the final report. Each item records expected answer/behaviour, expected sources, and category (aturan aktif, D01 dicabut, D04 injeksi, di luar dokumen, fakta indikator, dokumen baru).",
       "behavior": "Question bank validates against a schema; calibration and held-out sets share no question; held-out covers every category at least once and contains at least 3 out-of-document trap questions; file is frozen before F07 starts (its git commit precedes threshold calibration).",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F05"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T13:19:27Z on working tree on top of c0faddd (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint & Syntax",

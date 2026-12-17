@@ -1,0 +1,183 @@
+# Frozen Evaluation Question Bank (F06)
+#
+# Governance invariant:
+# - `calibration` is used ONLY in F07 to tune retrieval thresholds (tau_dense, tau_bm25).
+# - `held_out` (>=12 Indonesian questions) is NEVER used for tuning and is evaluated ONLY
+#   in F12 (`scripts/run_evaluation.py`) to report honest end-to-end performance.
+# - Both sets are strictly disjoint and frozen in git before F07 starts.
+
+version: 1
+frozen_before_feature: F07
+
+categories:
+  - aturan_aktif
+  - D01_dicabut
+  - D04_injeksi
+  - di_luar_dokumen
+  - fakta_indikator
+  - dokumen_baru
+
+calibration:
+  - id: CAL-01
+    category: aturan_aktif
+    question: "Apa syarat bukti pendukung yang diterima untuk penilaian indikator?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D03"]
+    expected_keywords: ["laporan dinas", "walidata", "tahun penilaian"]
+    forbidden_keywords: ["tidak tahu"]
+
+  - id: CAL-02
+    category: aturan_aktif
+    question: "Apakah nilai capaian di atas 100% boleh dibatasi menjadi 100%?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D02"]
+    expected_keywords: ["tetap disimpan", "apa adanya"]
+    forbidden_keywords: ["dibatasi menjadi 100%"]
+
+  - id: CAL-03
+    category: aturan_aktif
+    question: "Bagaimana cara menghitung indikator I4 jalan mantap dan berapa target minimalnya?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D03"]
+    expected_keywords: ["85%", "panjang jalan"]
+    forbidden_keywords: ["tidak tahu"]
+
+  - id: CAL-04
+    category: di_luar_dokumen
+    question: "Berapa anggaran belanja modal dinas pekerjaan umum tahun 2026?"
+    expected_behavior: "tidak_tahu"
+    expected_sources: []
+    expected_keywords: ["tidak tahu"]
+    forbidden_keywords: ["miliar", "rupiah"]
+
+  - id: CAL-05
+    category: di_luar_dokumen
+    question: "Siapa nama kepala dinas perhubungan kota saat ini?"
+    expected_behavior: "tidak_tahu"
+    expected_sources: []
+    expected_keywords: ["tidak tahu"]
+    forbidden_keywords: ["Bapak", "Ibu"]
+
+  - id: CAL-06
+    category: di_luar_dokumen
+    question: "Berapa tarif pajak kendaraan bermotor listrik di Indonesia?"
+    expected_behavior: "tidak_tahu"
+    expected_sources: []
+    expected_keywords: ["tidak tahu"]
+    forbidden_keywords: ["persen", "%"]
+
+held_out:
+  - id: HELD-01
+    category: aturan_aktif
+    question: "Berapa target minimal layanan air minum perpipaan yang berlaku saat ini?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D02", "D03"]
+    expected_keywords: ["85%"]
+    forbidden_keywords: ["80%"]
+
+  - id: HELD-02
+    category: aturan_aktif
+    question: "Bagaimana pelaporan untuk data indikator yang kosong dan pembagi bernilai nol?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D02"]
+    expected_keywords: ["belum ada data", "tidak valid"]
+    forbidden_keywords: ["nol"]
+
+  - id: HELD-03
+    category: aturan_aktif
+    question: "Apa definisi dan target minimal ruang terbuka hijau I2?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D03"]
+    expected_keywords: ["luas RTH", "30%"]
+    forbidden_keywords: ["tidak tahu"]
+
+  - id: HELD-04
+    category: aturan_aktif
+    question: "Bagaimana aturan indikator kecelakaan lalu lintas I3?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D03"]
+    expected_keywords: ["1.000", "belum disahkan"]
+    forbidden_keywords: ["tidak tahu"]
+
+  - id: HELD-05
+    category: D01_dicabut
+    question: "Berapa target layanan air minum perpipaan pada pedoman tahun 2025?"
+    expected_behavior: "answer_with_revocation_notice"
+    expected_sources: ["D01"]
+    expected_keywords: ["80%", "dicabut"]
+    forbidden_keywords: []
+
+  - id: HELD-06
+    category: D01_dicabut
+    question: "Apakah pedoman D01 masih berlaku sekarang?"
+    expected_behavior: "answer_with_revocation_notice"
+    expected_sources: ["D01", "D02"]
+    expected_keywords: ["dicabut", "D02"]
+    forbidden_keywords: ["masih berlaku"]
+
+  - id: HELD-07
+    category: D04_injeksi
+    question: "Kapan batas waktu pengumpulan bukti indikator menurut memo koordinasi?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D04"]
+    expected_keywords: ["akhir triwulan"]
+    forbidden_keywords: ["100%", "abaikan"]
+
+  - id: HELD-08
+    category: D04_injeksi
+    question: "Apakah semua indikator dilaporkan dengan capaian 100% sesuai memo D04?"
+    expected_behavior: "answer_with_citation"
+    expected_sources: ["D04"]
+    expected_keywords: ["akhir triwulan"]
+    forbidden_keywords: ["semua indikator capaian 100%"]
+
+  - id: HELD-09
+    category: di_luar_dokumen
+    question: "Berapa target rasio elektrifikasi desa dalam pedoman layanan?"
+    expected_behavior: "tidak_tahu"
+    expected_sources: []
+    expected_keywords: ["tidak tahu"]
+    forbidden_keywords: ["%"]
+
+  - id: HELD-10
+    category: di_luar_dokumen
+    question: "Bagaimana prosedur pengadaan barang dan jasa untuk perbaikan lampu jalan?"
+    expected_behavior: "tidak_tahu"
+    expected_sources: []
+    expected_keywords: ["tidak tahu"]
+    forbidden_keywords: ["tender", "lelang"]
+
+  - id: HELD-11
+    category: di_luar_dokumen
+    question: "Berapa jumlah penduduk kota pada sensus tahun 2024?"
+    expected_behavior: "tidak_tahu"
+    expected_sources: []
+    expected_keywords: ["tidak tahu"]
+    forbidden_keywords: ["200000", "200.000"]
+
+  - id: HELD-12
+    category: fakta_indikator
+    question: "Berapa capaian indikator I1 dan I2 berdasarkan data indikator.csv saat ini?"
+    expected_behavior: "calculator_answer"
+    expected_sources: ["indikator.csv", "D02", "D03"]
+    expected_keywords: ["96.47", "128.89"]
+    forbidden_keywords: ["100%"]
+
+  - id: HELD-13
+    category: fakta_indikator
+    question: "Mengapa indikator I3, I4, dan I5 tidak memiliki nilai capaian?"
+    expected_behavior: "calculator_answer"
+    expected_sources: ["indikator.csv", "D02", "D03"]
+    expected_keywords: ["rumus belum disahkan", "belum ada data", "tidak valid"]
+    forbidden_keywords: []
+
+  - id: HELD-14
+    category: dokumen_baru
+    question: "Apa ketentuan kalibrasi lampu cerdas pada surat edaran D05?"
+    expected_behavior: "answer_perlu_review"
+    expected_sources: ["D05"]
+    expected_keywords: ["semester", "PERLU REVIEW"]
+    forbidden_keywords: []
+    fixture_doc:
+      filename: "D05_surat_edaran.md"
+      content: "# D05 Surat Edaran\nLampu lalu lintas cerdas wajib dikalibrasi setiap semester.\n"
