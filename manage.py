@@ -1,0 +1,575 @@
+"""Windows-safe multi-process orchestrator for Tata Private AI Server & Document Assistant.
+
+Commands:
+    python manage.py start [--variant vulkan|cpu] [--inference-only]
+    python manage.py stop
+    python manage.py status
+    python manage.py demo-check
+
+Key invariants:
+- Sets `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` in all child environments.
+- Binds `llama-server` strictly to `127.0.0.1` with `--api-key` internal authentication.
+- Launches children with `CREATE_NEW_PROCESS_GROUP` on Windows and terminates process
+  trees via `taskkill /PID <pid> /T /F` (or `os.killpg` on POSIX).
+- Stores PID files under `var/run/<name>.pid` for Gateway telemetry and clean shutdown.
+- Refuses to double-start if a target port is already occupied.
+- Exposes a pluggable `demo-check` scenario registry for F02..F13 verification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+import psutil
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.common.config import (  # noqa: E402
+    AppSettings,
+    AssetsConfig,
+    load_app_settings,
+    load_assets_config,
+)
+
+
+@dataclass(frozen=True)
+class ServiceSpec:
+    """Runtime process specification managed by `manage.py`."""
+
+    name: str
+    host: str
+    port: int
+    cmd: list[str]
+    health_url: str
+    health_headers: dict[str, str]
+    cwd: Path
+
+
+@dataclass(frozen=True)
+class DemoScenarioResult:
+    """Outcome of one registered `demo-check` scenario."""
+
+    name: str
+    passed: bool
+    detail: str
+
+
+DemoScenarioFn = Callable[[AppSettings, Path], DemoScenarioResult]
+_DEMO_SCENARIOS: list[tuple[str, DemoScenarioFn]] = []
+
+
+def register_demo_scenario(name: str, fn: DemoScenarioFn) -> None:
+    """Register a pluggable scenario executed by `manage.py demo-check`."""
+    for idx, (existing_name, _) in enumerate(_DEMO_SCENARIOS):
+        if existing_name == name:
+            _DEMO_SCENARIOS[idx] = (name, fn)
+            return
+    _DEMO_SCENARIOS.append((name, fn))
+
+
+def get_registered_demo_scenarios() -> list[tuple[str, DemoScenarioFn]]:
+    """Return all registered `demo-check` scenarios in registration order."""
+    return list(_DEMO_SCENARIOS)
+
+
+def pid_dir(root: Path = PROJECT_ROOT) -> Path:
+    return root / "var" / "run"
+
+
+def pid_file_path(name: str, root: Path = PROJECT_ROOT) -> Path:
+    return pid_dir(root) / f"{name}.pid"
+
+
+def read_pid(name: str, root: Path = PROJECT_ROOT) -> int | None:
+    path = pid_file_path(name, root)
+    if not path.is_file():
+        return None
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except ValueError:
+        return None
+
+
+def write_pid(name: str, pid: int, root: Path = PROJECT_ROOT) -> Path:
+    path = pid_file_path(name, root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{pid}\n", encoding="utf-8")
+    return path
+
+
+def remove_pid(name: str, root: Path = PROJECT_ROOT) -> None:
+    path = pid_file_path(name, root)
+    if path.is_file():
+        path.unlink()
+
+
+def is_pid_running(pid: int | None) -> bool:
+    if pid is None or pid <= 0:
+        return False
+    return psutil.pid_exists(pid)
+
+
+def is_port_in_use(host: str, port: int, timeout: float = 0.4) -> bool:
+    """Return True if a TCP listener is currently accepting connections on `(host, port)`."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        return sock.connect_ex((host, port)) == 0
+
+
+def resolve_llama_executable(
+    assets: AssetsConfig,
+    *,
+    root: Path = PROJECT_ROOT,
+    variant: str = "vulkan",
+) -> Path:
+    """Locate the provisioned `llama-server.exe` binary for `variant`."""
+    candidates: list[Path] = []
+    if variant in assets.binaries:
+        spec = assets.binaries[variant]
+        candidates.append(root / spec.extract_dir / spec.executable)
+    candidates.append(root / "bin" / "llama-server.exe")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(
+        f"llama-server executable not found for variant={variant!r}. "
+        "Run `python scripts/setup_assets.py` first."
+    )
+
+
+def build_offline_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Return process environment with offline HuggingFace/Transformers guards enforced."""
+    env = dict(base_env if base_env is not None else os.environ)
+    env["HF_HUB_OFFLINE"] = "1"
+    env["TRANSFORMERS_OFFLINE"] = "1"
+    return env
+
+
+def build_service_specs(
+    settings: AppSettings,
+    assets: AssetsConfig,
+    *,
+    root: Path = PROJECT_ROOT,
+    variant: str = "vulkan",
+    inference_only: bool = False,
+    llama_exe_override: Path | None = None,
+) -> list[ServiceSpec]:
+    """Build ordered startup specifications for all available local services."""
+    llama_exe = llama_exe_override or resolve_llama_executable(
+        assets, root=root, variant=variant
+    )
+    chat_model = root / assets.models["chat"].dest
+    embed_model = root / assets.models["embedding"].dest
+    internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
+
+    specs: list[ServiceSpec] = [
+        ServiceSpec(
+            name="llama_chat",
+            host=settings.llama_chat_host,
+            port=settings.llama_chat_port,
+            cmd=[
+                str(llama_exe),
+                "--model",
+                str(chat_model),
+                "--host",
+                settings.llama_chat_host,
+                "--port",
+                str(settings.llama_chat_port),
+                "--api-key",
+                settings.llama_internal_api_key,
+                "--ctx-size",
+                str(settings.llama_ctx_size),
+                "-np",
+                str(settings.llama_parallel_slots),
+                "--metrics",
+            ],
+            health_url=f"http://{settings.llama_chat_host}:{settings.llama_chat_port}/health",
+            health_headers=internal_headers,
+            cwd=root,
+        ),
+        ServiceSpec(
+            name="llama_embed",
+            host=settings.llama_embed_host,
+            port=settings.llama_embed_port,
+            cmd=[
+                str(llama_exe),
+                "--model",
+                str(embed_model),
+                "--host",
+                settings.llama_embed_host,
+                "--port",
+                str(settings.llama_embed_port),
+                "--api-key",
+                settings.llama_internal_api_key,
+                "--embedding",
+                "--pooling",
+                "cls",
+            ],
+            health_url=f"http://{settings.llama_embed_host}:{settings.llama_embed_port}/health",
+            health_headers=internal_headers,
+            cwd=root,
+        ),
+    ]
+
+    if inference_only:
+        return specs
+
+    # Downstream services are included automatically once their entrypoints exist (F03+, F09+, F10+)
+    gateway_app = root / "src" / "gateway" / "app.py"
+    if gateway_app.is_file():
+        specs.append(
+            ServiceSpec(
+                name="gateway",
+                host=settings.gateway_host,
+                port=settings.gateway_port,
+                cmd=[
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "src.gateway.app:app",
+                    "--host",
+                    settings.gateway_host,
+                    "--port",
+                    str(settings.gateway_port),
+                ],
+                health_url=f"http://{settings.gateway_host}:{settings.gateway_port}/health",
+                health_headers={},
+                cwd=root,
+            )
+        )
+
+    mock_script = root / "data" / "api_tiruan.py"
+    if mock_script.is_file() and (root / "src" / "assistant" / "app.py").is_file():
+        specs.append(
+            ServiceSpec(
+                name="api_tiruan",
+                host="127.0.0.1",
+                port=8099,
+                cmd=[sys.executable, str(mock_script)],
+                health_url="http://127.0.0.1:8099/",
+                health_headers={},
+                cwd=root,
+            )
+        )
+
+    assistant_app = root / "src" / "assistant" / "app.py"
+    if assistant_app.is_file():
+        specs.append(
+            ServiceSpec(
+                name="assistant",
+                host=settings.assistant_host,
+                port=settings.assistant_port,
+                cmd=[
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "src.assistant.app:app",
+                    "--host",
+                    settings.assistant_host,
+                    "--port",
+                    str(settings.assistant_port),
+                ],
+                health_url=f"http://{settings.assistant_host}:{settings.assistant_port}/health",
+                health_headers={},
+                cwd=root,
+            )
+        )
+
+    return specs
+
+
+def spawn_service(
+    spec: ServiceSpec,
+    *,
+    root: Path = PROJECT_ROOT,
+    env: dict[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
+    """Spawn a background service in its own process group and record its PID file."""
+    if is_port_in_use(spec.host, spec.port):
+        raise RuntimeError(
+            f"Port {spec.host}:{spec.port} for {spec.name} is already in use by another process. "
+            "Run `python manage.py stop` or free the port before starting."
+        )
+
+    log_dir = root / "logs" / "services"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    stdout_log = (log_dir / f"{spec.name}.out.log").open("ab")
+    stderr_log = (log_dir / f"{spec.name}.err.log").open("ab")
+
+    popen_kwargs: dict[str, object] = {
+        "cwd": str(spec.cwd),
+        "env": build_offline_env(env),
+        "stdout": stdout_log,
+        "stderr": stderr_log,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    try:
+        proc = subprocess.Popen(spec.cmd, **popen_kwargs)  # type: ignore[arg-type]
+    finally:
+        stdout_log.close()
+        stderr_log.close()
+
+    write_pid(spec.name, proc.pid, root)
+    return proc
+
+
+def wait_for_health(
+    spec: ServiceSpec,
+    *,
+    proc: subprocess.Popen[bytes] | None = None,
+    timeout_sec: float = 90.0,
+    poll_interval: float = 0.5,
+) -> None:
+    """Poll `spec.health_url` until HTTP 200 or raise TimeoutError/RuntimeError."""
+    deadline = time.monotonic() + timeout_sec
+    last_error = "no response yet"
+    with httpx.Client(timeout=2.0) as client:
+        while time.monotonic() < deadline:
+            if proc is not None and proc.poll() is not None:
+                raise RuntimeError(
+                    f"Service {spec.name} exited prematurely with code {proc.returncode}."
+                )
+            try:
+                resp = client.get(spec.health_url, headers=spec.health_headers)
+                if resp.status_code == 200:
+                    return
+                last_error = f"HTTP {resp.status_code}"
+            except httpx.HTTPError as exc:
+                last_error = str(exc)
+            time.sleep(poll_interval)
+    raise TimeoutError(
+        f"Timed out waiting for {spec.name} health at {spec.health_url}: {last_error}"
+    )
+
+
+def terminate_pid_tree(pid: int) -> None:
+    """Terminate a process and all its children safely on Windows (`taskkill /T /F`) or POSIX."""
+    if not is_pid_running(pid):
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and is_pid_running(pid):
+            time.sleep(0.05)
+    else:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and is_pid_running(pid):
+            time.sleep(0.1)
+        if is_pid_running(pid):
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def stop_all_services(*, root: Path = PROJECT_ROOT) -> list[str]:
+    """Stop all services tracked under `var/run/*.pid` in reverse startup order."""
+    stopped: list[str] = []
+    run_path = pid_dir(root)
+    if not run_path.is_dir():
+        return stopped
+
+    order = ["assistant", "api_tiruan", "gateway", "llama_embed", "llama_chat"]
+    pid_files = {p.stem: p for p in run_path.glob("*.pid")}
+    ordered_names = [name for name in order if name in pid_files] + [
+        name for name in sorted(pid_files) if name not in order
+    ]
+
+    for name in ordered_names:
+        pid = read_pid(name, root)
+        if pid is not None and is_pid_running(pid):
+            terminate_pid_tree(pid)
+            stopped.append(f"{name} (pid={pid})")
+        remove_pid(name, root)
+    return stopped
+
+
+def start_services(
+    settings: AppSettings,
+    assets: AssetsConfig,
+    *,
+    root: Path = PROJECT_ROOT,
+    variant: str = "vulkan",
+    inference_only: bool = False,
+    health_timeout: float = 90.0,
+) -> list[ServiceSpec]:
+    """Start all configured services in dependency order with health checks."""
+    specs = build_service_specs(
+        settings, assets, root=root, variant=variant, inference_only=inference_only
+    )
+    started: list[ServiceSpec] = []
+    try:
+        for spec in specs:
+            print(f"[manage] Starting {spec.name} on {spec.host}:{spec.port}...", flush=True)
+            proc = spawn_service(spec, root=root)
+            wait_for_health(spec, proc=proc, timeout_sec=health_timeout)
+            print(f"[manage] READY {spec.name} (pid={proc.pid})", flush=True)
+            started.append(spec)
+    except Exception:
+        stop_all_services(root=root)
+        raise
+    return specs
+
+
+def _health_check_scenario(name: str, url: str, headers: dict[str, str]) -> DemoScenarioFn:
+    def _runner(_settings: AppSettings, _root: Path) -> DemoScenarioResult:
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                resp = client.get(url, headers=headers)
+            if resp.status_code == 200:
+                return DemoScenarioResult(name=name, passed=True, detail=f"200 OK ({url})")
+            return DemoScenarioResult(
+                name=name, passed=False, detail=f"HTTP {resp.status_code} ({url})"
+            )
+        except httpx.HTTPError as exc:
+            return DemoScenarioResult(name=name, passed=False, detail=f"{exc} ({url})")
+
+    return _runner
+
+
+def register_default_health_scenarios(settings: AppSettings, root: Path = PROJECT_ROOT) -> None:
+    """Register baseline F02 health check scenarios (and any available higher-layer services)."""
+    internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
+    register_demo_scenario(
+        "health_llama_chat",
+        _health_check_scenario(
+            "health_llama_chat",
+            f"http://{settings.llama_chat_host}:{settings.llama_chat_port}/health",
+            internal_headers,
+        ),
+    )
+    register_demo_scenario(
+        "health_llama_embed",
+        _health_check_scenario(
+            "health_llama_embed",
+            f"http://{settings.llama_embed_host}:{settings.llama_embed_port}/health",
+            internal_headers,
+        ),
+    )
+    if (root / "src" / "gateway" / "app.py").is_file():
+        register_demo_scenario(
+            "health_gateway",
+            _health_check_scenario(
+                "health_gateway",
+                f"http://{settings.gateway_host}:{settings.gateway_port}/health",
+                {},
+            ),
+        )
+    if (root / "src" / "assistant" / "app.py").is_file():
+        register_demo_scenario(
+            "health_assistant",
+            _health_check_scenario(
+                "health_assistant",
+                f"http://{settings.assistant_host}:{settings.assistant_port}/health",
+                {},
+            ),
+        )
+
+
+def run_demo_checks(settings: AppSettings, root: Path = PROJECT_ROOT) -> list[DemoScenarioResult]:
+    """Execute all registered `demo-check` scenarios and return their results."""
+    register_default_health_scenarios(settings, root)
+    results: list[DemoScenarioResult] = []
+    for _name, fn in get_registered_demo_scenarios():
+        results.append(fn(settings, root))
+    return results
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Orchestrate local offline AI services (:8081, :8082, :8000, :8099, :8001)."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_start = sub.add_parser("start", help="Start all available services with health checks.")
+    p_start.add_argument("--variant", choices=("vulkan", "cpu"), default="vulkan")
+    p_start.add_argument("--inference-only", action="store_true")
+    p_start.add_argument("--timeout", type=float, default=90.0)
+
+    sub.add_parser("stop", help="Stop all running services and clean PID files.")
+    sub.add_parser("status", help="Show running status, PID, and port binding for services.")
+    sub.add_parser("demo-check", help="Run all registered offline interview demo scenarios.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    settings = load_app_settings()
+
+    if args.command == "start":
+        assets = load_assets_config()
+        start_services(
+            settings,
+            assets,
+            root=PROJECT_ROOT,
+            variant=args.variant,
+            inference_only=args.inference_only,
+            health_timeout=args.timeout,
+        )
+        return 0
+
+    if args.command == "stop":
+        stopped = stop_all_services(root=PROJECT_ROOT)
+        if not stopped:
+            print("[manage] No tracked services running.")
+        else:
+            for item in stopped:
+                print(f"[manage] Stopped {item}")
+        return 0
+
+    if args.command == "status":
+        ports = {
+            "llama_chat": (settings.llama_chat_host, settings.llama_chat_port),
+            "llama_embed": (settings.llama_embed_host, settings.llama_embed_port),
+            "gateway": (settings.gateway_host, settings.gateway_port),
+            "api_tiruan": ("127.0.0.1", 8099),
+            "assistant": (settings.assistant_host, settings.assistant_port),
+        }
+        for name, (host, port) in ports.items():
+            pid = read_pid(name, PROJECT_ROOT)
+            alive = is_pid_running(pid)
+            listening = is_port_in_use(host, port)
+            print(f"{name:12s} | pid={str(pid or '-'):>6s} | alive={str(alive):5s} | port={host}:{port} ({'UP' if listening else 'DOWN'})")
+        return 0
+
+    if args.command == "demo-check":
+        results = run_demo_checks(settings, PROJECT_ROOT)
+        all_ok = True
+        for res in results:
+            tag = "PASS" if res.passed else "FAIL"
+            print(f"[{tag}] {res.name}: {res.detail}")
+            if not res.passed:
+                all_ok = False
+        return 0 if all_ok else 1
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

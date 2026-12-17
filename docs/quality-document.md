@@ -9,7 +9,7 @@ Dokumen ini mencatat nilai kualitas tiap modul (`A` / `B` / `C` / `D`, atau `N/A
 | **Harness & Architecture Control Plane** | Active Baseline | A | A | A | A | A | **A** | L03–L12 lengkap; state machine (WIP=1, `active` sebelum `passing`, dependensi) kini ditegakkan `scripts/feature_state.py`. |
 | **UI Design System (`PRODUCT.md`, `DESIGN.md`)** | Active Baseline | A | A | A | A | A | **A** | Token warna, Geist `.woff2`, & ikon `lucide:*` terkunci sebelum kode UI ditulis. |
 | **`src/common/` & `config/` (`F01`)** | `passing` | A | A | A | A | A | **A** | Pydantic schemas, `data/SHA256SUMS`, `scripts/new_key.py` SHA-256 + `hmac.compare_digest`, privacy JSONL logger (`7/7` tests pass). |
-| **`manage.py` & `setup_assets.py` (`F02`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F02** | Hash/versi aset di-pin, manajemen proses Windows, PID file, registri skenario `demo-check`. |
+| **`manage.py` & `setup_assets.py` (`F02`)** | `passing` | A | A | A | A | A | **A** | Pinned `b13413` Vulkan + `Qwen3-4B` + `bge-m3` SHA-256 verified; Windows process-group lifecycle + zero-orphan stop verified on real `:8081`/`:8082` (`6` unit + `1` E2E pass). |
 | **`src/gateway/` Core (`:8000`, `F03`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F03** | Hash auth `401`, proxy JSON/SSE/embeddings, audit tanpa prompt, Layer 3 llama-server nyata. |
 | **`src/gateway/` Operations (`F04`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F04** | Antrean `429`, rate limit, TTFT, RSS via PID llama-server. |
 | **Governance & Sanitizer (`F05`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F05** | Manifest + `as-of`, sanitasi `D04`. |

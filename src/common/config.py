@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DocumentStatus = Literal["aktif", "dicabut", "perlu_review"]
@@ -105,6 +105,54 @@ class IndicatorRulesConfig(BaseModel):
         return self
 
 
+class BinaryAssetSpec(BaseModel):
+    """Pinned binary archive specification in `config/assets.yaml`."""
+
+    filename: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    sha256: str = Field(min_length=64, max_length=64)
+    size_bytes: int = Field(gt=0)
+    extract_dir: str = Field(min_length=1)
+    executable: str = Field(min_length=1)
+
+    @field_validator("sha256")
+    @classmethod
+    def _validate_sha256(cls, value: str) -> str:
+        clean = value.strip().lower()
+        if len(clean) != 64 or any(c not in "0123456789abcdef" for c in clean):
+            raise ValueError("sha256 must be a 64-character lowercase hex digest.")
+        return clean
+
+
+class ModelAssetSpec(BaseModel):
+    """Pinned GGUF model specification in `config/assets.yaml`."""
+
+    repo: str = Field(min_length=1)
+    license: str = Field(min_length=1)
+    filename: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    sha256: str = Field(min_length=64, max_length=64)
+    size_bytes: int = Field(gt=0)
+    dest: str = Field(min_length=1)
+
+    @field_validator("sha256")
+    @classmethod
+    def _validate_sha256(cls, value: str) -> str:
+        clean = value.strip().lower()
+        if len(clean) != 64 or any(c not in "0123456789abcdef" for c in clean):
+            raise ValueError("sha256 must be a 64-character lowercase hex digest.")
+        return clean
+
+
+class AssetsConfig(BaseModel):
+    """Top-level schema for `config/assets.yaml`."""
+
+    version: int = Field(default=1, ge=1)
+    llama_build: str = Field(min_length=1)
+    binaries: dict[str, BinaryAssetSpec]
+    models: dict[str, ModelAssetSpec]
+
+
 class AppSettings(BaseSettings):
     """Environment settings shared by manage.py, Gateway (:8000), and Assistant (:8001)."""
 
@@ -159,6 +207,12 @@ def load_indicator_rules(path: Path | None = None) -> IndicatorRulesConfig:
     """Load and validate `config/indicator_rules.yaml`."""
     target = path or (get_project_root() / "config" / "indicator_rules.yaml")
     return IndicatorRulesConfig.model_validate(_load_yaml_dict(target))
+
+
+def load_assets_config(path: Path | None = None) -> AssetsConfig:
+    """Load and validate `config/assets.yaml`."""
+    target = path or (get_project_root() / "config" / "assets.yaml")
+    return AssetsConfig.model_validate(_load_yaml_dict(target))
 
 
 def load_app_settings(env_file: Path | str | None = None) -> AppSettings:

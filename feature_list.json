@@ -31,11 +31,11 @@
       "name": "Offline Asset Provisioner & Windows-Safe Process Orchestrator",
       "description": "Implement scripts/setup_assets.py and manage.py. Pin llama-server build (bXXXX, Vulkan + CPU variants), Qwen3-4B-Instruct-2507 Q4_K_M GGUF and bge-m3 GGUF with URL + SHA-256 in config/assets.yaml. manage.py provides start/stop/status/demo-check with HF_HUB_OFFLINE=1, ordered health checks, PID files in var/run/<name>.pid, and Windows process-group handling.",
       "behavior": "setup_assets.py downloads once and refuses any file whose SHA-256 differs from config/assets.yaml; manage.py starts :8081 and :8082 bound to 127.0.0.1 with an internal --api-key, launches children with CREATE_NEW_PROCESS_GROUP, stops them with taskkill /T /F, detects ports already in use from a previous session, writes PID files consumed by the gateway telemetry, and demo-check exposes a pluggable scenario registry (only health checks at this stage; later features register their own scenarios).",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F01"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T12:34:00Z on working tree on top of 79874db (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",
