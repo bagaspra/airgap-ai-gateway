@@ -162,13 +162,13 @@
       "name": "Chunking, Persistent Index & Hybrid Retrieval with Absolute Threshold",
       "description": "Implement src/assistant/retrieval.py: paragraph/line chunking with governance metadata, index build/persist/load under var/index/ (numpy vectors + JSON metadata + BM25), bge-m3 dense vectors via Gateway /v1/embeddings, RRF used only for ordering, and an absolute cosine/BM25 relevance gate calibrated on the F06 calibration set.",
       "behavior": "Index is rebuilt on demand and reloaded on startup without re-embedding unchanged files; an irrelevant query that ranks first under RRF is still rejected by the absolute gate; exact codes (I1-I5, D02, walidata) are recalled via BM25; chosen thresholds and their calibration numbers are written to reports/retrieval_calibration.json.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F03",
         "F05",
         "F06"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T13:25:51Z on working tree on top of 36e8110 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

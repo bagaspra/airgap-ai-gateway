@@ -14,7 +14,7 @@ Dokumen ini mencatat nilai kualitas tiap modul (`A` / `B` / `C` / `D`, atau `N/A
 | **`src/gateway/` Operations (`F04`)** | `passing` | A | A | A | A | A | **A** | Hardened post-audit: inference-only `p50/p95`, strict first-token TTFT, `ctx_size_per_slot`, clean non-mutating E2E snapshot (`3` unit + `1` live E2E pass). |
 | **Governance & Sanitizer (`F05`)** | `passing` | A | A | A | A | A | **A** | Hardened post-audit: true `as_of` date-window filtering, missing/unmanifested revocation diffs, paragraph-preserving sanitizer + zero-width security logs (`4/4` tests pass). |
 | **Bank Soal Evaluasi (`F06`)** | `passing` | A | A | A | A | A | **A** | `eval/questions.yaml` dibekukan sebelum `F07`: 6 soal kalibrasi + 14 soal *held-out* disjoin mencakup seluruh 6 kategori & 3 jebakan di luar dokumen (`3/3` tests pass). |
-| **Retrieval & Index (`F07`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F07** | Index persisten, ambang absolut `tau` terkalibrasi. |
+| **Retrieval & Index (`F07`)** | `passing` | A | A | A | A | A | **A** | Persistent `var/index/` cache (zero re-embed on reload, incremental diff), `LuceneBM25` + `bge-m3` RRF, calibrated `tau_dense=0.5106` (margin `0.2444`, `6/6` cal pass; `4` unit + `1` live E2E pass). |
 | **Answer Pipeline (`F08`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F08** | Prompt builder, klien chat JSON schema, guard sitasi/angka. |
 | **Calculator & Outbox (`F09`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F09** | `Decimal` + outbox, tes 503 deterministik, Layer 3 `api_tiruan.py` nyata + restart. |
 | **Assistant API `:8001` (`F10`)** | `not_started` | N/A | N/A | N/A | N/A | A | **Pending F10** | Routing pertanyaan indikator ke kalkulator, probe 401 sisi server. |

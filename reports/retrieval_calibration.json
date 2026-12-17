@@ -1,0 +1,112 @@
+{
+  "calibrated_at": "2026-12-17T13:25:50.795540+00:00",
+  "question_bank": "eval/questions.yaml",
+  "calibration_set_size": 6,
+  "held_out_touched": false,
+  "score_distribution": {
+    "min_positive_cosine": 0.6328,
+    "max_negative_cosine": 0.3884,
+    "separation_margin": 0.2444
+  },
+  "selected_thresholds": {
+    "tau_dense": 0.5106,
+    "tau_bm25": 0.5,
+    "rrf_k": 60
+  },
+  "calibration_accuracy": {
+    "passed": 6,
+    "total": 6
+  },
+  "items": [
+    {
+      "id": "CAL-01",
+      "category": "aturan_aktif",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D03"
+      ],
+      "max_cosine": 0.6426,
+      "max_bm25": 6.2635,
+      "top_doc_ids": [
+        "D03",
+        "D03",
+        "D04"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL-02",
+      "category": "aturan_aktif",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D02"
+      ],
+      "max_cosine": 0.6328,
+      "max_bm25": 12.1581,
+      "top_doc_ids": [
+        "D02",
+        "D03",
+        "D03"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL-03",
+      "category": "aturan_aktif",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D03"
+      ],
+      "max_cosine": 0.768,
+      "max_bm25": 8.8835,
+      "top_doc_ids": [
+        "D03",
+        "D03",
+        "D03"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL-04",
+      "category": "di_luar_dokumen",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "max_cosine": 0.3884,
+      "max_bm25": 4.4466,
+      "top_doc_ids": [
+        "D02",
+        "D02",
+        "D03"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL-05",
+      "category": "di_luar_dokumen",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "max_cosine": 0.2858,
+      "max_bm25": 2.2233,
+      "top_doc_ids": [
+        "D03",
+        "D03",
+        "D04"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL-06",
+      "category": "di_luar_dokumen",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "max_cosine": 0.3655,
+      "max_bm25": 0.0,
+      "top_doc_ids": [
+        "D03",
+        "D02",
+        "D03"
+      ],
+      "calibration_pass": true
+    }
+  ]
+}
