@@ -571,10 +571,16 @@ def start_services(
     inference_only: bool = False,
     health_timeout: float = 90.0,
     env: dict[str, str] | None = None,
+    llama_exe_override: Path | None = None,
 ) -> list[ServiceSpec]:
     """Start all configured services in dependency order with preflight & scoped rollback."""
     specs = build_service_specs(
-        settings, assets, root=root, variant=variant, inference_only=inference_only
+        settings,
+        assets,
+        root=root,
+        variant=variant,
+        inference_only=inference_only,
+        llama_exe_override=llama_exe_override,
     )
     # Preflight BEFORE spawning so an occupied port from a previous session is never killed
     preflight_check_ports(specs, root=root)

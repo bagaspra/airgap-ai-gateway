@@ -301,12 +301,12 @@
       "name": "Hardware Benchmark & Honest Held-Out Evaluation",
       "description": "Implement scripts/benchmark.py (llama-server RSS by PID, TTFT, tok/s for CPU and Vulkan) and scripts/run_evaluation.py (runs only the F06 held-out set against the live stack) generating reports/benchmark.json, reports/evaluation.json, and docs/hasil_uji_pertanyaan.md.",
       "behavior": "Reports carry provenance (timestamp, git commit, llama-server build, model file + SHA-256, CPU/GPU/RAM spec, ctx-size); the evaluation uses thresholds from reports/retrieval_calibration.json unchanged and lists every held-out question with expected vs actual result, including failures.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F06",
         "F10"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T14:34:47Z on working tree on top of 0006df6 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint & Syntax",
