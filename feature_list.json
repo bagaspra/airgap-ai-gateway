@@ -192,11 +192,11 @@
       "name": "Grounded Answer Pipeline: Prompt Builder, Chat Client & Citation Guard",
       "description": "Implement src/assistant/prompting.py (Indonesian system prompt, <dokumen_sumber> wrapping as passive data, revocation labels), src/assistant/llm_client.py (/v1/chat/completions via Gateway with app_dokumen key and response_format JSON schema), and guard.py (schema validation, sources must be among retrieved chunks, ungrounded-number check, revoked-citation labeling).",
       "behavior": "No-candidate retrieval answers 'tidak tahu' without calling the LLM; generated answers whose sources are not in the retrieved set, or that contain percentages absent from sources/calculator output, are replaced by 'tidak tahu'; every final answer lists source files with their status; the D04 injection text never reaches the prompt.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F07"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-17T13:32:49Z on working tree on top of 23d9ebf (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

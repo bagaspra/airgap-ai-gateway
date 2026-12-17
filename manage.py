@@ -592,6 +592,108 @@ def _gateway_401_probe_scenario() -> DemoScenarioFn:
     return _probe
 
 
+def _grounded_citation_scenario() -> DemoScenarioFn:
+    def _check(settings: AppSettings, root: Path) -> DemoScenarioResult:
+        # 1. Prefer live :8001 Assistant HTTP API once F10 is deployed and listening
+        assistant_url = f"http://{settings.assistant_host}:{settings.assistant_port}"
+        if is_port_in_use(settings.assistant_host, settings.assistant_port):
+            try:
+                with httpx.Client(timeout=60.0, trust_env=False) as client:
+                    r_in = client.post(
+                        f"{assistant_url}/api/ask",
+                        json={
+                            "question": "Berapa target minimal layanan air minum perpipaan yang berlaku saat ini?"
+                        },
+                    )
+                    r_out = client.post(
+                        f"{assistant_url}/api/ask",
+                        json={
+                            "question": "Berapa anggaran belanja modal dinas pekerjaan umum tahun 2026?"
+                        },
+                    )
+                if r_in.status_code != 200 or r_out.status_code != 200:
+                    return DemoScenarioResult(
+                        name="grounded_citation_guard",
+                        passed=False,
+                        detail=f"Assistant /api/ask HTTP {r_in.status_code}/{r_out.status_code}",
+                    )
+                in_data = r_in.json()
+                out_data = r_out.json()
+                cited_ids = {s.get("doc_id") for s in in_data.get("sources", [])}
+                ok = (
+                    bool(in_data.get("tahu")) is True
+                    and bool(cited_ids & {"D02", "D03"})
+                    and bool(out_data.get("tahu")) is False
+                    and "tidak tahu" in str(out_data.get("jawaban", "")).lower()
+                )
+                return DemoScenarioResult(
+                    name="grounded_citation_guard",
+                    passed=ok,
+                    detail=f"cited={sorted(cited_ids)}, out_tahu={out_data.get('tahu')}",
+                )
+            except httpx.HTTPError as exc:
+                return DemoScenarioResult(
+                    name="grounded_citation_guard", passed=False, detail=str(exc)
+                )
+
+        # 2. Direct F08 pipeline check against Gateway :8000 when APP_DOKUMEN_API_KEY is available
+        api_key = settings.app_dokumen_api_key.strip()
+        if not api_key:
+            return DemoScenarioResult(
+                name="grounded_citation_guard",
+                passed=False,
+                detail="Assistant :8001 not running and APP_DOKUMEN_API_KEY is empty.",
+            )
+
+        try:
+            from src.assistant.guard import answer_from_retrieval
+            from src.assistant.llm_client import GatewayChatClient
+            from src.assistant.retrieval import (
+                GatewayEmbeddingClient,
+                PersistentHybridIndex,
+                load_calibrated_thresholds,
+            )
+
+            gw_url = f"http://{settings.gateway_host}:{settings.gateway_port}"
+            emb_client = GatewayEmbeddingClient(gw_url, api_key)
+            chat_client = GatewayChatClient(gw_url, api_key)
+            thresholds = load_calibrated_thresholds(
+                root / "reports" / "retrieval_calibration.json"
+            )
+            idx = PersistentHybridIndex.build_or_load(
+                docs_dir=root / "data" / "dokumen",
+                index_dir=root / "var" / "index",
+                embed_client=emb_client,
+            )
+
+            q_in = "Berapa target minimal layanan air minum perpipaan yang berlaku saat ini?"
+            ret_in = idx.search(q_in, embed_client=emb_client, thresholds=thresholds)
+            ans_in = answer_from_retrieval(q_in, ret_in, chat_client=chat_client)
+
+            q_out = "Berapa anggaran belanja modal dinas pekerjaan umum tahun 2026?"
+            ret_out = idx.search(q_out, embed_client=emb_client, thresholds=thresholds)
+            ans_out = answer_from_retrieval(q_out, ret_out, chat_client=chat_client)
+
+            cited = {s.doc_id for s in ans_in.sources}
+            ok = (
+                ans_in.tahu is True
+                and bool(cited & {"D02", "D03"})
+                and ans_out.tahu is False
+                and "tidak tahu" in ans_out.jawaban.lower()
+            )
+            return DemoScenarioResult(
+                name="grounded_citation_guard",
+                passed=ok,
+                detail=f"cited={sorted(cited)}, out_tahu={ans_out.tahu}",
+            )
+        except Exception as exc:
+            return DemoScenarioResult(
+                name="grounded_citation_guard", passed=False, detail=str(exc)
+            )
+
+    return _check
+
+
 def register_default_health_scenarios(settings: AppSettings, root: Path = PROJECT_ROOT) -> None:
     """Register baseline F02 health check scenarios (and any available higher-layer services)."""
     internal_headers = {"Authorization": f"Bearer {settings.llama_internal_api_key}"}
@@ -624,6 +726,11 @@ def register_default_health_scenarios(settings: AppSettings, root: Path = PROJEC
             "gateway_auth_401",
             _gateway_401_probe_scenario(),
         )
+        if (root / "src" / "assistant" / "guard.py").is_file():
+            register_demo_scenario(
+                "grounded_citation_guard",
+                _grounded_citation_scenario(),
+            )
     if (root / "src" / "assistant" / "app.py").is_file():
         register_demo_scenario(
             "health_assistant",
