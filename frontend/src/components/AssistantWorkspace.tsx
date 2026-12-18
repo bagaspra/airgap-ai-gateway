@@ -39,7 +39,7 @@ interface Props {
 }
 
 export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
-  const [question, setQuestion] = useState(QUICK_QUESTIONS[0].text);
+  const [question, setQuestion] = useState("");
   const [asOf, setAsOf] = useState("2026-06-01");
   const [loadingAsk, setLoadingAsk] = useState(false);
   const [loadingReindex, setLoadingReindex] = useState(false);
