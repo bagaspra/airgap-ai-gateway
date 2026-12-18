@@ -1,9 +1,9 @@
 {
-  "measured_at_utc": "2026-12-18T14:51:48.406417+00:00",
+  "measured_at_utc": "2026-12-18T15:04:47.291146+00:00",
   "hardware_disclaimer": "Measured on local demo laptop (AMD Radeon 780M iGPU, -np 2 slots). Figures reflect single-laptop demo capacity, not production server sizing.",
   "provenance": {
-    "timestamp_utc": "2026-12-18T14:51:13.664353+00:00",
-    "git_commit": "b9a05fd",
+    "timestamp_utc": "2026-12-18T15:04:16.971655+00:00",
+    "git_commit": "94cbbdd",
     "llama_server_build": "b13413",
     "models": {
       "chat": {
@@ -41,7 +41,7 @@
       "distinct_keys": 5,
       "modeled_office_size": 30,
       "total_requests": 10,
-      "wall_time_ms": 13919.1,
+      "wall_time_ms": 9070.9,
       "status_counts": {
         "200": 10
       },
@@ -49,16 +49,16 @@
       "rate_429_reason_counts": {},
       "missing_retry_after_on_429": 0,
       "missing_error_code_on_429": 0,
-      "latency_200_p50_ms": 8949.33,
-      "latency_200_p95_ms": 9878.33,
-      "latency_all_p95_ms": 9878.33
+      "latency_200_p50_ms": 3944.6,
+      "latency_200_p95_ms": 5021.43,
+      "latency_all_p95_ms": 5021.43
     },
     "burst_saturation_invariants": {
       "workload": "burst_saturation_invariants",
       "burst_size": 14,
       "distinct_keys": 5,
       "total_requests": 14,
-      "wall_time_ms": 7270.14,
+      "wall_time_ms": 7749.9,
       "status_counts": {
         "200": 10,
         "429": 4
@@ -69,9 +69,9 @@
       },
       "missing_retry_after_on_429": 0,
       "missing_error_code_on_429": 0,
-      "latency_200_p50_ms": 4240.94,
-      "latency_200_p95_ms": 7252.52,
-      "latency_all_p95_ms": 7250.28
+      "latency_200_p50_ms": 4667.95,
+      "latency_200_p95_ms": 7734.11,
+      "latency_all_p95_ms": 7684.94
     }
   },
   "post_burst_queue_state": {
