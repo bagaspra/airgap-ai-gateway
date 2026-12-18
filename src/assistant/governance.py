@@ -18,6 +18,7 @@ from typing import Any
 
 import yaml
 
+from src.assistant.parsers import extract_document_text
 from src.assistant.sanitizer import SanitizationResult, sanitize_document_text
 from src.common.config import (
     DocumentKind,
@@ -27,7 +28,7 @@ from src.common.config import (
     load_documents_manifest,
 )
 
-SUPPORTED_DOC_EXTENSIONS = {".md", ".txt"}
+SUPPORTED_DOC_EXTENSIONS = {".md", ".txt", ".pdf", ".docx"}
 
 _DOC_ID_PREFIX_RE = re.compile(r"^(D\d+)(?:_|$)", re.IGNORECASE)
 _REVOKES_RE = re.compile(r"(?:mencabut|menggantikan)\s+(D\d+)", re.IGNORECASE)
@@ -140,29 +141,59 @@ def _build_status_label(
 def load_governed_documents(
     docs_dir: Path,
     *,
+    inbox_dir: Path | None = None,
     manifest_path: Path | None = None,
     manifest_override: DocumentsManifestConfig | None = None,
     security_log_path: Path | None = None,
 ) -> GovernanceSnapshot:
-    """Scan `docs_dir`, sanitize each file, apply manifest authority, and report diffs."""
+    """Scan `docs_dir` (and optional `inbox_dir`), sanitize each file, apply manifest authority, and report diffs."""
     manifest = manifest_override or load_documents_manifest(manifest_path)
     by_file = {entry.file: (doc_id, entry) for doc_id, entry in manifest.documents.items()}
 
     documents: list[GovernedDocument] = []
     diffs: list[GovernanceDiff] = []
 
-    if not docs_dir.is_dir():
+    files: list[Path] = []
+    if docs_dir.is_dir():
+        files.extend(
+            sorted(
+                p
+                for p in docs_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in SUPPORTED_DOC_EXTENSIONS
+            )
+        )
+    if inbox_dir is not None and inbox_dir.is_dir():
+        files.extend(
+            sorted(
+                p
+                for p in inbox_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in SUPPORTED_DOC_EXTENSIONS
+            )
+        )
+
+    if not files and not docs_dir.is_dir() and (inbox_dir is None or not inbox_dir.is_dir()):
         return GovernanceSnapshot(documents=[], diffs=[])
 
-    files = sorted(
-        p
-        for p in docs_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in SUPPORTED_DOC_EXTENSIONS
-    )
     seen_doc_ids: set[str] = set()
 
     for file_path in files:
-        raw_text = file_path.read_text(encoding="utf-8")
+        extraction = extract_document_text(file_path)
+        if extraction.status != "ok":
+            doc_id = extract_doc_id(file_path)
+            diffs.append(
+                GovernanceDiff(
+                    doc_id=doc_id,
+                    file_name=file_path.name,
+                    kind=extraction.status,
+                    detail=(
+                        f"{file_path.name}: {extraction.status} "
+                        f"({extraction.reason or 'no_extractable_text'})."
+                    ),
+                )
+            )
+            continue
+
+        raw_text = extraction.text
         if file_path.name in by_file:
             doc_id, entry = by_file[file_path.name]
             status: DocumentStatus = entry.status

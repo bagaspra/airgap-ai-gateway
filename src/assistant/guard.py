@@ -196,6 +196,7 @@ def validate_and_finalize_answer(
         for src in resolved_sources:
             for item in chunks_by_doc_id.get(src.doc_id.upper(), []):
                 grounded_pcts.update(extract_percentages(item.chunk.text))
+                grounded_pcts.update(extract_percentages(item.chunk.heading))
         if allowed_calculator_percentages:
             grounded_pcts.update(d.normalize() for d in allowed_calculator_percentages)
 
@@ -212,6 +213,7 @@ def validate_and_finalize_answer(
         for src in resolved_sources:
             for item in chunks_by_doc_id.get(src.doc_id.upper(), []):
                 grounded_nums.update(extract_standalone_numbers(item.chunk.text))
+                grounded_nums.update(extract_standalone_numbers(item.chunk.heading))
                 # Also allow dates/years appearing in governance status label (e.g. 2026-01-01)
                 grounded_nums.update(extract_standalone_numbers(item.chunk.status_label))
         if allowed_calculator_percentages:

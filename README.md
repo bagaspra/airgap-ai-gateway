@@ -106,13 +106,14 @@ Proyek ini dikerjakan dengan bantuan agen AI coding (**Google Antigravity**, mem
 - **Saya yang menentukan:** arsitektur dua proses, pilihan model dan lisensi, perlakuan jebakan D01/D04/I3–I5, desain UI, dan urutan fitur. Keputusan ini diambil lewat sesi tanya-jawab dengan agen, lalu dibekukan di `docs/architecture.md`, `DESIGN.md`, dan `feature_list.json` sebelum kode ditulis.
 - **Ditulis oleh agen atas arahan saya:** sebagian besar kode Python/TypeScript, tes, skrip benchmark/evaluasi, dan draf dokumen ini. Setiap fitur harus lulus tiga lapis verifikasi (lint/arsitektur, tes unit, tes end-to-end dengan model sungguhan) sebelum dianggap selesai, dan saya meminta audit ulang untuk F01–F05 yang menemukan dan memperbaiki beberapa bug nyata.
 - **Tidak ada layanan AI luar yang dipanggil oleh sistem itu sendiri.** AI hanya dipakai saat pengembangan.
+- **Catatan waktu kerja:** cakupan inti Bagian 1 sampai Bagian 4 (`F01`–`F13`) diselesaikan dalam koridor estimasi 5 jam awal; penyempurnaan lanjutan (`F14`–`F18`: verifikasi Playwright offline, evaluasi `v2`, stage-progress SSE, uji beban multi-key, dan parser PDF/DOCX `var/inbox/`) dikerjakan pada iterasi berikutnya sebelum batas waktu pengumpulan.
 
 Saya siap menjelaskan setiap bagian saat wawancara.
 
 ## Yang belum sempat / keterbatasan yang diketahui
 
 - **Hasil evaluasi jujur (`v1` dan `v2`):** pada bank soal `v1` (`0006df6` dan `HEAD`), **5 dari 14** soal gagal (skor **9/14** / `64,29%`) dan **10/14** pada uji diagnostik pasca-perbaikan konteks judul `<dokumen_sumber>`. Pada bank soal generalisasi baru `eval/questions_v2.yaml` (`calibration_v2` `8/8`, `held_out_v2` disjoin), skornya adalah **12/14** (`85,71%`, gagal pada `HELD2-02` dan `HELD2-06`; [detail](docs/hasil_uji_pertanyaan.md)).
-- **Format dokumen:** hanya `.md`/`.txt`; belum ada parser PDF/Word.
+- **Format dokumen:** mendukung `.md`, `.txt`, `.pdf` (teks), dan `.docx` melalui folder overlay `var/inbox/` tanpa menyentuh `data/dokumen/` (`data/SHA256SUMS` tetap utuh). `.docx` dilindungi batas ukuran terdekompresi dan jumlah entry (anti zip-bomb), `.pdf` dibatasi jumlah halaman serta waktu ekstrak, dan PDF hasil scan tanpa lapisan teks ditandai eksplisit sebagai `tidak_ada_teks_ekstrak` karena OCR offline belum tersedia.
 - **Kecepatan & skala:** 2 slot paralel (`-np 2`); permintaan ke-3 dan seterusnya antre (`429` dengan kode alasan `rate_limit_exceeded`, `queue_full`, atau `embed_queue_full`). Sudah diuji beban via `scripts/load_test.py` (simulasi kedatangan Poisson multi-key untuk 30 staf + uji saturasi burst dengan `0` error `5xx` dan antrean terkuras ke `0` pada laptop demo Radeon 780M; hasil di `reports/load_test.json`).
 - **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh, walaupun arsipnya sudah terpin di `config/assets.yaml`).
 - **Keamanan lanjutan:** belum ada TLS, login per pengguna di UI `:8001`, atau rotasi kunci otomatis; semua port hanya `127.0.0.1`.

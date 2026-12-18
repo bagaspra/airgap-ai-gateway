@@ -479,13 +479,13 @@
       "name": "Safe Offline PDF & DOCX Inbox Ingestion",
       "description": "Add offline .pdf (pypdf) and .docx (python-docx) extraction in src/assistant/parsers.py scanning a gitignored overlay folder var/inbox/ alongside untouched data/dokumen/, enforcing compressed file-size caps, .docx ZIP-bomb uncompressed-size/entry-count limits, PDF page-count & time caps, explicit 'tidak_ada_teks_ekstrak' status for scanned/image-only PDFs (no silent empty index), full sanitizer.py cleansing, and F15 perlu_review governance.",
       "behavior": "data/ and data/SHA256SUMS remain 100% untouched; valid .pdf/.docx in var/inbox/ extract paragraphs offline as perlu_review; zip-bomb .docx or oversized PDFs are rejected safely without crashing reindex; image-only/scanned PDFs surface an explicit 'tidak_ada_teks_ekstrak' warning in GET /api/governance and UI.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F05",
         "F10",
         "F15"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-18T14:55:43Z on working tree on top of 9292194 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Frontend/Python Build, Lint & Architecture",

@@ -250,6 +250,7 @@ def create_assistant_app(
     settings: AppSettings | None = None,
     root: Path | None = None,
     docs_dir: Path | None = None,
+    inbox_dir: Path | None = None,
     manifest_path: Path | None = None,
     csv_path: Path | None = None,
     rules_path: Path | None = None,
@@ -270,6 +271,7 @@ def create_assistant_app(
     cfg = settings or load_app_settings()
 
     _docs_dir = docs_dir or (app_root / "data" / "dokumen")
+    _inbox_dir = inbox_dir if inbox_dir is not None else (app_root / "var" / "inbox")
     _manifest_path = manifest_path or (app_root / "config" / "documents_manifest.yaml")
     _csv_path = csv_path or (app_root / "data" / "indikator.csv")
     _rules_path = rules_path or (app_root / "config" / "indicator_rules.yaml")
@@ -318,6 +320,7 @@ def create_assistant_app(
         emb = _get_embed_client()
         idx = PersistentHybridIndex.build_or_load(
             docs_dir=_docs_dir,
+            inbox_dir=_inbox_dir,
             index_dir=_index_dir,
             embed_client=emb,
             manifest_path=_manifest_path,
@@ -679,6 +682,7 @@ def create_assistant_app(
     def api_governance() -> dict[str, Any]:
         snapshot = load_governed_documents(
             docs_dir=_docs_dir,
+            inbox_dir=_inbox_dir,
             manifest_path=_manifest_path,
             security_log_path=None,  # read-only scan; don't duplicate warning rows on GET
         )
@@ -717,6 +721,7 @@ def create_assistant_app(
         emb = _get_embed_client()
         idx = PersistentHybridIndex.build_or_load(
             docs_dir=_docs_dir,
+            inbox_dir=_inbox_dir,
             index_dir=_index_dir,
             embed_client=emb,
             manifest_path=_manifest_path,
@@ -726,6 +731,7 @@ def create_assistant_app(
         state["index"] = idx
         snapshot = load_governed_documents(
             docs_dir=_docs_dir,
+            inbox_dir=_inbox_dir,
             manifest_path=_manifest_path,
             security_log_path=None,
         )

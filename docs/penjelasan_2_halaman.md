@@ -77,4 +77,4 @@ Jadwal yang disarankan: minggu 1–2 pemasangan di satu mesin dan uji coba oleh 
 - Tidak menjamin jawaban 100% benar; capaian uji otomatis saat ini adalah 12 dari 14 soal pada `held_out_v2` (naik dari 9/14 pada baseline `v1`).
 - Tidak menggantikan peran konsultan maupun peninjauan hukum atas kontrak dan dokumen klien.
 - Tidak secepat layanan AI awan berbayar, dan tidak bisa menjawab pengetahuan umum di luar dokumen kantor yang dimasukkan.
-- Belum membaca berkas PDF atau Word secara langsung, belum bisa diakses dari luar kantor, dan belum memisahkan hak akses dokumen per divisi; ketiganya memerlukan pengembangan tahap berikutnya.
+- Mendukung berkas `.md`, `.txt`, `.pdf` (teks), dan `.docx` lewat folder `var/inbox/` (PDF hasil scan tanpa teks ditandai eksplisit karena OCR belum tersedia), namun belum bisa diakses dari luar kantor dan belum memisahkan hak akses dokumen per divisi; keduanya memerlukan pengembangan tahap berikutnya.

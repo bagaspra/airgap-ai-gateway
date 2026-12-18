@@ -462,6 +462,19 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
             </AnimatePresence>
 
             <div className="divide-y divide-black/[0.06]">
+              {(governance?.diffs ?? [])
+                .filter((df) => df.kind === "tidak_ada_teks_ekstrak" || df.kind === "rejected")
+                .map((df) => (
+                  <div
+                    key={`${df.kind}-${df.file_name}`}
+                    className="bg-[#FEF3C7]/70 px-4 py-2.5 text-xs text-[#B45309] space-y-0.5"
+                  >
+                    <div className="font-semibold">
+                      {df.file_name} ({df.kind})
+                    </div>
+                    <div>{df.detail}</div>
+                  </div>
+                ))}
               {(governance?.documents ?? []).map((doc) => {
                 const chipTone =
                   doc.status === "dicabut"

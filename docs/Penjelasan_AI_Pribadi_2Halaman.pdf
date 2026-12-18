@@ -52,7 +52,7 @@ endobj
 endobj
 9 0 obj
 <<
-/Author (Bagas Prasetyo) /CreationDate (D:20261218223626+08'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261218223626+08'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
+/Author (Bagas Prasetyo) /CreationDate (D:20261218225319+08'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261218225319+08'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
   /Subject (\(unspecified\)) /Title (Server AI Pribadi untuk Kantor - Penjelasan 2 Halaman) /Trapped /False
 >>
 endobj
@@ -333,7 +333,7 @@ endstream
 endobj
 12 0 obj
 <<
-/Length 11495
+/Length 11776
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -706,16 +706,15 @@ BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Tidak secepat layanan AI awan berbayar,
 Q
 Q
 q
-1 0 0 1 48.51969 64.87008 cm
+1 0 0 1 48.51969 53.27008 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
-BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
+BT 1 0 0 1 0 27.8 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 64.87008 cm
+1 0 0 1 58.51969 53.27008 cm
 q
-.035294 .035294 .043137 rg
-BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Belum membaca berkas PDF atau Word secara langsung, belum bisa diakses dari luar kantor, dan belum memisahkan hak) Tj T* (akses dokumen per divisi; ketiganya memerlukan pengembangan tahap berikutnya.) Tj T* ET
+BT 1 0 0 1 0 26 Tm 11.6 TL /F1 8.8 Tf .035294 .035294 .043137 rg (Mendukung berkas ) Tj /F3 8.8 Tf (.md) Tj /F1 8.8 Tf (, ) Tj /F3 8.8 Tf (.txt) Tj /F1 8.8 Tf (, ) Tj /F3 8.8 Tf (.pdf) Tj /F1 8.8 Tf ( \(teks\), dan ) Tj /F3 8.8 Tf (.docx) Tj /F1 8.8 Tf ( lewat folder ) Tj /F3 8.8 Tf (var/inbox/) Tj /F1 8.8 Tf ( \(PDF hasil scan tanpa teks ditandai) Tj T* (eksplisit karena OCR belum tersedia\), namun belum bisa diakses dari luar kantor dan belum memisahkan hak akses) Tj T* (dokumen per divisi; keduanya memerlukan pengembangan tahap berikutnya.) Tj T* ET
 Q
 Q
  
@@ -739,7 +738,7 @@ xref
 trailer
 <<
 /ID 
-[<3ba3bc20a2cabe21fbdc8016854d48d7><3ba3bc20a2cabe21fbdc8016854d48d7>]
+[<e7a6f13ae707dab9e131c78adb33b66c><e7a6f13ae707dab9e131c78adb33b66c>]
 % ReportLab generated PDF document -- digest (http://www.reportlab.com)
 
 /Info 9 0 R
@@ -747,5 +746,5 @@ trailer
 /Size 13
 >>
 startxref
-23366
+23647
 %%EOF

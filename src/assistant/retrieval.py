@@ -448,6 +448,7 @@ class PersistentHybridIndex:
         docs_dir: Path,
         index_dir: Path,
         embed_client: EmbeddingClient,
+        inbox_dir: Path | None = None,
         manifest_path: Path | None = None,
         manifest_override: DocumentsManifestConfig | None = None,
         security_log_path: Path | None = None,
@@ -457,6 +458,7 @@ class PersistentHybridIndex:
         """Load persisted index without re-embedding unchanged chunks, or build/update incrementally."""
         snapshot = load_governed_documents(
             docs_dir,
+            inbox_dir=inbox_dir,
             manifest_path=manifest_path,
             manifest_override=manifest_override,
             security_log_path=security_log_path,
