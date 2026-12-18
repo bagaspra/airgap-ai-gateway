@@ -11,6 +11,7 @@ Server AI lokal (`:8000`) yang bisa dipakai banyak aplikasi kantor dengan API ke
 | Benchmark RAM / TTFT / kecepatan | [reports/benchmark.json](reports/benchmark.json), [reports/bagian1_baseline.json](reports/bagian1_baseline.json) |
 | Hasil perhitungan indikator | [reports/hasil_indikator.json](reports/hasil_indikator.json) |
 | Arsitektur & keputusan desain | [docs/architecture.md](docs/architecture.md), [DECISIONS.md](DECISIONS.md) |
+| Diagram interaktif offline (HTML) | [docs/diagram_arsitektur.html](docs/diagram_arsitektur.html), [docs/diagram_alur_request.html](docs/diagram_alur_request.html) |
 
 ## Cara menjalankan (runbook offline)
 
