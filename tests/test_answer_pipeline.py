@@ -257,3 +257,21 @@ def test_guard_enforces_revocation_notice_when_revoked_document_is_cited(tmp_pat
     assert ans.tahu is True
     assert "dicabut oleh D02" in ans.jawaban
     assert "D01_pedoman_2025.md ([BERLAKU 2025, DICABUT OLEH D02 SEJAK 2026-01-01])" in ans.jawaban
+
+
+def test_prompt_xml_includes_heading_context_for_short_memo(tmp_path: Path) -> None:
+    d04_outcome = _sample_retrieved_chunks(
+        tmp_path,
+        "Kapan batas waktu akhir triwulan menurut memo koordinasi D04?",
+    )
+    assert d04_outcome.passed_gate is True
+    d04_results = [r for r in d04_outcome.results if r.chunk.doc_id == "D04"]
+    assert d04_results, "Expected D04 chunk to be retrieved for memo koordinasi query."
+    messages = build_grounded_messages(
+        "Kapan batas waktu akhir triwulan menurut memo koordinasi D04?",
+        d04_results,
+    )
+    user_msg = messages[1]["content"]
+    assert 'judul="D04 Memo koordinasi"' in user_msg
+    assert "Judul: D04 Memo koordinasi" in user_msg
+    assert "Pengumpulan bukti paling lambat akhir triwulan." in user_msg

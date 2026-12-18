@@ -74,3 +74,28 @@ def test_evaluation_report_covers_exact_held_out_set_with_unchanged_thresholds()
         assert qid in md_text
     if failed_items > 0:
         assert "GAGAL" in md_text
+
+
+def test_v1_archives_and_v2_evaluation_integrity() -> None:
+    root = get_project_root()
+    v1_0006 = root / "reports" / "evaluation_v1_0006df6.json"
+    v1_head = root / "reports" / "evaluation_v1_head.json"
+    v1_diag = root / "reports" / "evaluation_v1_postfix_diagnostic.json"
+    v2_eval = root / "reports" / "evaluation_v2.json"
+    cal_v2 = root / "reports" / "retrieval_calibration_v2.json"
+
+    for path in (v1_0006, v1_head, v1_diag, v2_eval, cal_v2):
+        assert path.is_file(), f"Missing F15 evaluation/calibration artifact: {path}"
+
+    d_0006 = json.loads(v1_0006.read_text(encoding="utf-8"))
+    d_head = json.loads(v1_head.read_text(encoding="utf-8"))
+    assert d_0006["summary"]["passed"] == 9
+    assert d_head["summary"]["passed"] == 9
+
+    cal2 = json.loads(cal_v2.read_text(encoding="utf-8"))
+    assert cal2["held_out_touched"] is False
+
+    d_v2 = json.loads(v2_eval.read_text(encoding="utf-8"))
+    q_v2 = yaml.safe_load((root / "eval" / "questions_v2.yaml").read_text(encoding="utf-8"))
+    assert [it["id"] for it in d_v2["items"]] == [it["id"] for it in q_v2["held_out"]]
+    assert d_v2["calibration_thresholds"] == cal2["selected_thresholds"]

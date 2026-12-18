@@ -41,6 +41,7 @@ interface Props {
 export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
   const [question, setQuestion] = useState("");
   const [asOf, setAsOf] = useState("2026-06-01");
+  const [includeReview, setIncludeReview] = useState(false);
   const [loadingAsk, setLoadingAsk] = useState(false);
   const [loadingReindex, setLoadingReindex] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
@@ -58,7 +59,7 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
     setAskError(null);
     setLoadingAsk(true);
     try {
-      const res = await api.ask(clean, asOf.trim() || null);
+      const res = await api.ask(clean, asOf.trim() || null, includeReview);
       setAnswer(res);
       setExpandedChunkId(res.retrieved_chunks[0]?.chunk_id ?? null);
     } catch (err) {
@@ -110,21 +111,36 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
                   >
                     Pertanyaan Kebijakan atau Indikator
                   </label>
-                  <div className="flex items-center gap-2 rounded-[9px] border border-black/[0.08] bg-[#F2F2F7]/70 px-2.5 py-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label
-                      htmlFor="as-of-input"
-                      className="inline-flex items-center gap-1.5 apple-caption font-medium text-[#57534E]"
+                      htmlFor="include-review-toggle"
+                      className="inline-flex items-center gap-1.5 rounded-[9px] border border-black/[0.08] bg-[#F2F2F7]/70 px-2.5 py-1 apple-caption font-medium text-[#57534E] cursor-pointer"
                     >
-                      <IconCalendar className="h-3.5 w-3.5 text-[#6E6E73]" />
-                      <span>Berlaku per</span>
+                      <input
+                        id="include-review-toggle"
+                        type="checkbox"
+                        checked={includeReview}
+                        onChange={(e) => setIncludeReview(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#0F766E] rounded"
+                      />
+                      <span>Sertakan perlu_review</span>
                     </label>
-                    <input
-                      id="as-of-input"
-                      type="date"
-                      value={asOf}
-                      onChange={(e) => setAsOf(e.target.value)}
-                      className="bg-transparent text-xs tabular-nums-ledger text-[#1D1D1F] focus:outline-none"
-                    />
+                    <div className="flex items-center gap-2 rounded-[9px] border border-black/[0.08] bg-[#F2F2F7]/70 px-2.5 py-1">
+                      <label
+                        htmlFor="as-of-input"
+                        className="inline-flex items-center gap-1.5 apple-caption font-medium text-[#57534E]"
+                      >
+                        <IconCalendar className="h-3.5 w-3.5 text-[#6E6E73]" />
+                        <span>Berlaku per</span>
+                      </label>
+                      <input
+                        id="as-of-input"
+                        type="date"
+                        value={asOf}
+                        onChange={(e) => setAsOf(e.target.value)}
+                        className="bg-transparent text-xs tabular-nums-ledger text-[#1D1D1F] focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -232,6 +248,19 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
                       <div className="max-w-[72ch] whitespace-pre-line text-[14.5px] leading-[1.65] text-[#1D1D1F]">
                         {answer.jawaban}
                       </div>
+
+                      {(answer.include_review_used ||
+                        answer.sources.some((src) => src.status === "perlu_review")) && (
+                        <div
+                          role="status"
+                          className="rounded-[9px] border border-[#FCD34D] bg-[#FEF3C7]/85 px-3 py-2 text-xs text-[#B45309]"
+                        >
+                          <strong className="font-semibold">BELUM DISAHKAN:</strong> Pencarian
+                          menyertakan dokumen berstatus <code className="text-[11px]">perlu_review</code>.
+                          Sahkan melalui <code className="text-[11px]">manage.py approve</code>{" "}
+                          sebelum dijadikan acuan resmi.
+                        </div>
+                      )}
 
                       {answer.sources.length > 0 && (
                         <div className="border-t border-black/[0.06] pt-3">

@@ -1015,6 +1015,36 @@ def build_parser() -> argparse.ArgumentParser:
         default="http://127.0.0.1:8099",
         help="Target api_tiruan base URL (default: http://127.0.0.1:8099).",
     )
+
+    p_approve = sub.add_parser(
+        "approve",
+        help="Approve a perlu_review document as 'aktif' in config/documents_manifest.yaml.",
+    )
+    p_approve.add_argument("doc_id", help="Document ID prefix (e.g. D05).")
+    p_approve.add_argument("--file", default=None, help="Explicit filename inside docs dir.")
+    p_approve.add_argument(
+        "--jenis",
+        choices=("pedoman", "definisi", "memo", "lainnya"),
+        default="lainnya",
+        help="Document type label in manifest.",
+    )
+    p_approve.add_argument(
+        "--berlaku-mulai",
+        default=None,
+        help="Effective start date (YYYY-MM-DD).",
+    )
+    p_approve.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="Optional override path to documents_manifest.yaml.",
+    )
+    p_approve.add_argument(
+        "--docs-dir",
+        type=Path,
+        default=None,
+        help="Optional override path to documents directory.",
+    )
     return parser
 
 
@@ -1115,6 +1145,28 @@ def main(argv: list[str] | None = None) -> int:
             f"requeued={summary.requeued_from_reconciliation}"
         )
         return 0 if (summary.pending_count == 0 and summary.failed_count == 0) else 1
+
+    if args.command == "approve":
+        from datetime import date
+
+        from src.assistant.governance import approve_document_in_manifest
+
+        eff = date.fromisoformat(args.berlaku_mulai) if args.berlaku_mulai else None
+        docs_dir = args.docs_dir or (PROJECT_ROOT / "data" / "dokumen")
+        manifest_path = args.manifest or (PROJECT_ROOT / "config" / "documents_manifest.yaml")
+        entry = approve_document_in_manifest(
+            args.doc_id,
+            docs_dir=docs_dir,
+            manifest_path=manifest_path,
+            file_name=args.file,
+            jenis=args.jenis,
+            berlaku_mulai=eff,
+        )
+        print(
+            f"[manage] Approved {entry.doc_id} ({entry.file}) -> status={entry.status} "
+            f"in {manifest_path}"
+        )
+        return 0
 
     return 1
 

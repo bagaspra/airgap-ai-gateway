@@ -109,3 +109,24 @@ def test_held_out_covers_every_category_and_at_least_three_traps() -> None:
     trap_items = [q for q in bank.held_out if q.category == "di_luar_dokumen"]
     assert len(trap_items) >= 3
     assert all(q.expected_behavior == "tidak_tahu" for q in trap_items)
+
+
+def test_eval_v2_bank_is_valid_and_disjoint_from_v1() -> None:
+    root = get_project_root()
+    v1 = _load_bank(root / "eval" / "questions.yaml")
+    v2 = _load_bank(root / "eval" / "questions_v2.yaml")
+
+    assert v2.version == 2
+    assert v2.frozen_before_feature == "F15"
+    assert len(v2.calibration) >= 8
+    assert len(v2.held_out) >= 12
+
+    v2_cal_q = {_normalize_question(q.question) for q in v2.calibration}
+    v2_held_q = {_normalize_question(q.question) for q in v2.held_out}
+    v1_all_q = {_normalize_question(q.question) for q in [*v1.calibration, *v1.held_out]}
+
+    assert v2_cal_q.isdisjoint(v2_held_q)
+    assert v2_held_q.isdisjoint(v1_all_q)
+
+    held_categories = {q.category for q in v2.held_out}
+    assert set(v1.categories) <= held_categories

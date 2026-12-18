@@ -11,6 +11,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from src.assistant.app import create_assistant_app, detect_indicator_intent
+from src.assistant.governance import approve_document_in_manifest
 from src.assistant.llm_client import ChatCompletionResult
 from src.common.config import AppSettings, get_project_root
 
@@ -255,3 +256,64 @@ def test_assistant_reindex_picks_up_new_file_as_perlu_review(tmp_path: Path) -> 
     assert adata["tahu"] is True
     assert adata["route"] == "rag"
     assert "PERLU REVIEW" in adata["jawaban"]
+
+
+def test_perlu_review_quarantine_opt_in_toggle_and_manifest_approve(tmp_path: Path) -> None:
+    root = get_project_root()
+    docs_dir = _copy_docs(root, tmp_path / "dokumen")
+    manifest_copy = tmp_path / "documents_manifest.yaml"
+    shutil.copy2(root / "config" / "documents_manifest.yaml", manifest_copy)
+    (docs_dir / "D05_surat_edaran.md").write_text(
+        "# D05 Surat Edaran\nLampu lalu lintas cerdas wajib dikalibrasi setiap semester.\n",
+        encoding="utf-8",
+    )
+
+    app = create_assistant_app(
+        settings=AppSettings(app_dokumen_api_key=SECRET_TEST_KEY),
+        root=root,
+        docs_dir=docs_dir,
+        manifest_path=manifest_copy,
+        index_dir=tmp_path / "index",
+        outbox_db_path=tmp_path / "outbox.sqlite",
+        report_path=tmp_path / "hasil_indikator.json",
+        security_log_path=tmp_path / "sec.jsonl",
+        embed_client=_FakeEmbedClient(),
+        chat_client=_SpyChatClient(
+            {
+                "tahu": True,
+                "jawaban": "Lampu lalu lintas cerdas wajib dikalibrasi setiap semester.",
+                "sumber": ["D05"],
+            }
+        ),
+    )
+    client = TestClient(app)
+    assert client.post("/api/reindex").status_code == 200
+
+    # Query WITHOUT naming D05 and WITHOUT include_review -> quarantined
+    q = "Apa ketentuan kalibrasi lampu lalu lintas cerdas setiap semester?"
+    r_default = client.post("/api/ask", json={"question": q})
+    assert r_default.status_code == 200
+    assert r_default.json()["include_review_used"] is False
+    assert all(c["doc_id"] != "D05" for c in r_default.json()["retrieved_chunks"])
+
+    # Query WITH include_review=True -> D05 eligible with PERLU REVIEW notice
+    r_optin = client.post("/api/ask", json={"question": q, "include_review": True})
+    assert r_optin.status_code == 200
+    assert r_optin.json()["include_review_used"] is True
+    assert any(c["doc_id"] == "D05" for c in r_optin.json()["retrieved_chunks"])
+    assert "PERLU REVIEW" in r_optin.json()["jawaban"]
+
+    # Operator approves D05 into manifest -> status becomes aktif without include_review
+    entry = approve_document_in_manifest(
+        "D05",
+        docs_dir=docs_dir,
+        manifest_path=manifest_copy,
+        jenis="memo",
+    )
+    assert entry.status == "aktif"
+    assert client.post("/api/reindex").status_code == 200
+
+    r_after = client.post("/api/ask", json={"question": q})
+    assert r_after.status_code == 200
+    assert any(c["doc_id"] == "D05" for c in r_after.json()["retrieved_chunks"])
+    assert "AKTIF" in r_after.json()["jawaban"]

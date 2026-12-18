@@ -8,14 +8,20 @@ reports any disagreement against the manifest without ever mutating it silently.
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 from src.assistant.sanitizer import SanitizationResult, sanitize_document_text
 from src.common.config import (
     DocumentKind,
+    DocumentManifestEntry,
     DocumentsManifestConfig,
     DocumentStatus,
     load_documents_manifest,
@@ -342,3 +348,94 @@ def filter_documents_for_query(
                 eligible.append(doc)
 
     return eligible
+
+
+def approve_document_in_manifest(
+    doc_id: str,
+    *,
+    docs_dir: Path,
+    manifest_path: Path,
+    file_name: str | None = None,
+    jenis: DocumentKind = "lainnya",
+    berlaku_mulai: date | None = None,
+    catatan: str | None = None,
+) -> DocumentManifestEntry:
+    """Promote/register `doc_id` as `aktif` in `documents_manifest.yaml` atomically (F15)."""
+    normalized_id = doc_id.strip().upper()
+    if not normalized_id:
+        raise ValueError("doc_id must not be empty.")
+
+    raw: dict[str, Any] = {}
+    if manifest_path.is_file():
+        loaded = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            raw = dict(loaded)
+    docs_map: dict[str, Any] = dict(raw.get("documents") or {})
+    existing = dict(docs_map.get(normalized_id) or {})
+
+    resolved_file = file_name or existing.get("file")
+    if not resolved_file and docs_dir.is_dir():
+        candidates = sorted(
+            p.name
+            for p in docs_dir.iterdir()
+            if p.is_file() and extract_doc_id(p) == normalized_id
+        )
+        if candidates:
+            resolved_file = candidates[0]
+
+    if not resolved_file:
+        raise FileNotFoundError(
+            f"Could not find a file matching {normalized_id!r} in {docs_dir}; pass --file."
+        )
+    if not (docs_dir / resolved_file).is_file():
+        raise FileNotFoundError(f"Document file not found: {docs_dir / resolved_file}")
+
+    entry_dict: dict[str, Any] = {
+        "file": resolved_file,
+        "jenis": jenis if file_name or "jenis" not in existing else existing["jenis"],
+        "status": "aktif",
+    }
+    effective_date = berlaku_mulai or existing.get("berlaku_mulai")
+    if effective_date is not None:
+        entry_dict["berlaku_mulai"] = (
+            effective_date.isoformat() if isinstance(effective_date, date) else str(effective_date)
+        )
+    if catatan:
+        entry_dict["catatan"] = catatan
+    elif existing.get("catatan"):
+        entry_dict["catatan"] = existing["catatan"]
+    if existing.get("mencabut"):
+        entry_dict["mencabut"] = list(existing["mencabut"])
+
+    docs_map[normalized_id] = entry_dict
+    raw["version"] = raw.get("version", 1)
+    raw["documents"] = docs_map
+
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    rendered = yaml.safe_dump(raw, sort_keys=False, allow_unicode=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(manifest_path.parent), prefix=".manifest.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(rendered)
+        os.replace(tmp_name, manifest_path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+    raw_eff = entry_dict.get("berlaku_mulai")
+    parsed_eff = (
+        raw_eff
+        if isinstance(raw_eff, date)
+        else (date.fromisoformat(str(raw_eff)) if raw_eff else None)
+    )
+    return DocumentManifestEntry(
+        doc_id=normalized_id,
+        file=str(entry_dict["file"]),
+        jenis=entry_dict["jenis"],
+        status="aktif",
+        berlaku_mulai=parsed_eff,
+        mencabut=list(entry_dict.get("mencabut") or []),
+        catatan=entry_dict.get("catatan"),
+    )

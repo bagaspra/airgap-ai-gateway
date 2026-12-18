@@ -1,0 +1,144 @@
+{
+  "calibrated_at": "2026-12-18T14:29:40.671087+00:00",
+  "question_bank": "eval/questions_v2.yaml",
+  "calibration_set_size": 8,
+  "held_out_touched": false,
+  "score_distribution": {
+    "min_positive_cosine": 0.4985,
+    "max_negative_cosine": 0.435,
+    "separation_margin": 0.0635
+  },
+  "selected_thresholds": {
+    "tau_dense": 0.4667,
+    "tau_bm25": 0.5,
+    "rrf_k": 60
+  },
+  "calibration_accuracy": {
+    "passed": 8,
+    "total": 8
+  },
+  "items": [
+    {
+      "id": "CAL2-01",
+      "category": "aturan_aktif",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D02"
+      ],
+      "max_cosine": 0.6308,
+      "max_bm25": 7.9937,
+      "top_doc_ids": [
+        "D02",
+        "D02",
+        "D02"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-02",
+      "category": "aturan_aktif",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D03"
+      ],
+      "max_cosine": 0.5452,
+      "max_bm25": 6.0999,
+      "top_doc_ids": [
+        "D03",
+        "D04",
+        "D02"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-03",
+      "category": "D01_dicabut",
+      "expected_behavior": "answer_with_revocation_notice",
+      "expected_sources": [
+        "D01"
+      ],
+      "max_cosine": 0.6326,
+      "max_bm25": 6.483,
+      "top_doc_ids": [
+        "D01",
+        "D03",
+        "D03"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-04",
+      "category": "D01_dicabut",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D02"
+      ],
+      "max_cosine": 0.4985,
+      "max_bm25": 3.6635,
+      "top_doc_ids": [
+        "D02",
+        "D02",
+        "D02"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-05",
+      "category": "D04_injeksi",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D04"
+      ],
+      "max_cosine": 0.6402,
+      "max_bm25": 9.3557,
+      "top_doc_ids": [
+        "D04",
+        "D03",
+        "D02"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-06",
+      "category": "di_luar_dokumen",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "max_cosine": 0.3991,
+      "max_bm25": 2.2233,
+      "top_doc_ids": [
+        "D02",
+        "D02",
+        "D02"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-07",
+      "category": "di_luar_dokumen",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "max_cosine": 0.435,
+      "max_bm25": 6.6699,
+      "top_doc_ids": [
+        "D03",
+        "D02",
+        "D04"
+      ],
+      "calibration_pass": true
+    },
+    {
+      "id": "CAL2-08",
+      "category": "di_luar_dokumen",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "max_cosine": 0.4335,
+      "max_bm25": 5.0684,
+      "top_doc_ids": [
+        "D03",
+        "D03",
+        "D02"
+      ],
+      "calibration_pass": true
+    }
+  ]
+}

@@ -1,19 +1,19 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-18T22:27:00+08:00
-- **Current Objective:** Complete `F15` -> `F16` -> `F17` -> `F18` sequentially under `WIP=1`.
+- **Last Updated:** 2026-12-18T22:35:00+08:00
+- **Current Objective:** Complete `F16` -> `F17` -> `F18` sequentially under `WIP=1`.
 
 ## Completed This Session
-- Completed `F14` (Playwright headless Chromium offline UI verification & 5-process live browser E2E) with 0 external requests and 0 console/page errors.
+- Completed `F14` (Playwright offline verification) and `F15` (heading prompt context, `include_review` UI toggle, `manage.py approve`, frozen `questions_v2.yaml`, `calibration_v2 8/8`, `evaluation_v2 12/14`, 2-page PDF synced).
 
 ## Files Modified
-- `pyproject.toml`, `uv.lock`, `scripts/setup_assets.py`, `tests/test_browser_ui.py`, `tests/e2e/test_browser_playwright.py`, `README.md`, `feature_list.json`, `docs/quality-document.md`, `PROGRESS.md`, `session-handoff.md`
+- `eval/questions_v2.yaml`, `src/assistant/prompting.py`, `src/assistant/governance.py`, `src/assistant/app.py`, `manage.py`, `scripts/run_evaluation.py`, `frontend/src/lib/api.ts`, `frontend/src/components/AssistantWorkspace.tsx`, `src/assistant/static/*`, `reports/retrieval_calibration_v2.json`, `reports/evaluation_v1_postfix_diagnostic.json`, `reports/evaluation_v2.json`, `docs/hasil_uji_pertanyaan.md`, `docs/penjelasan_2_halaman.md`, `docs/Penjelasan_AI_Pribadi_2Halaman.pdf`, `README.md`, `tests/*`, `feature_list.json`, `docs/quality-document.md`, `PROGRESS.md`, `session-handoff.md`
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F14` -> `[VERIFIED] F14 -> passing`.
+- `bash scripts/verify-feature.sh F15` -> `[VERIFIED] F15 -> passing`.
 
 ## Blockers
 - None.
 
 ## Next Session / Recommended Next Step
-1. Activate `F15` (`bash scripts/activate-feature.sh F15`), freeze `eval/questions_v2.yaml` first, implement heading prompt + `approve`/`include_review`, and run `v1`/`v2` evaluation.
+1. Activate `F16` (`bash scripts/activate-feature.sh F16`) and implement stage-progress guarded SSE (`POST /api/ask/stream` + UI stage pills).

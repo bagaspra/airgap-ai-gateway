@@ -1,0 +1,320 @@
+{
+  "evaluated_at_utc": "2026-12-18T14:31:18.965555+00:00",
+  "split": "held_out",
+  "held_out_count": 14,
+  "provenance": {
+    "timestamp_utc": "2026-12-18T14:30:33.377306+00:00",
+    "git_commit": "546f03a",
+    "llama_server_build": "b13413",
+    "models": {
+      "chat": {
+        "filename": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+        "license": "Apache-2.0",
+        "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+      },
+      "embedding": {
+        "filename": "bge-m3-Q8_0.gguf",
+        "repo": "gpustack/bge-m3-GGUF",
+        "license": "MIT",
+        "sha256": "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167"
+      }
+    },
+    "hardware": {
+      "os": "Windows 11",
+      "cpu": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+      "cpu_cores_logical": 16,
+      "ram_total_gb": 27.81,
+      "gpu": "AMD Radeon(TM) 780M Graphics"
+    },
+    "runtime_config": {
+      "ctx_size": 8192,
+      "parallel_slots": 2,
+      "ctx_size_per_slot": 4096,
+      "hf_hub_offline": 1
+    }
+  },
+  "calibration_thresholds": {
+    "tau_dense": 0.4667,
+    "tau_bm25": 0.5,
+    "rrf_k": 60
+  },
+  "summary": {
+    "passed": 12,
+    "failed": 2,
+    "total": 14,
+    "accuracy_pct": 85.71
+  },
+  "items": [
+    {
+      "id": "HELD2-01",
+      "category": "aturan_aktif",
+      "question": "Bagaimana ketentuan pelaporan bila data pembilang tidak tersedia atau penyebut bernilai 0?",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D02"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D02"
+      ],
+      "actual_jawaban": "Data kosong dilaporkan sebagai \"belum ada data\", bukan nol. Pembagi nol berarti tidak valid.\n\nSumber: D02_pedoman_2026.md (AKTIF)",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-02",
+      "category": "aturan_aktif",
+      "question": "Berapa target layanan air minum perpipaan yang berlaku tahun 2026 dan apa dasar pembilangnya?",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D02",
+        "D03"
+      ],
+      "actual_tahu": false,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "rejected_ungrounded_number",
+      "actual_sources": [],
+      "actual_jawaban": "Saya tidak tahu; tidak ada dasar di dokumen yang berlaku.",
+      "passed": false,
+      "failure_reasons": [
+        "expected tahu=true, got tahu=false",
+        "missing expected source 'D02' (got [])",
+        "missing expected source 'D03' (got [])",
+        "missing expected keyword '85%'",
+        "missing expected keyword 'penduduk'"
+      ]
+    },
+    {
+      "id": "HELD2-03",
+      "category": "aturan_aktif",
+      "question": "Berapa panjang jalan mantap minimal yang ditargetkan untuk indikator I4?",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D03"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D03"
+      ],
+      "actual_jawaban": "Panjang jalan mantap minimal yang ditargetkan untuk indikator I4 tidak disebutkan secara eksplisit. Indikator I4 didefinisikan sebagai perbandingan antara panjang jalan mantap dengan total panjang jalan, dengan target minimal 85%, bukan panjang jalan mantap secara mutlak.\n\nSumber: D03_definisi.md (AKTIF)",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-04",
+      "category": "aturan_aktif",
+      "question": "Mengapa indikator I3 belum boleh dihitung nilai capaiannya dalam laporan?",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D03"
+      ],
+      "actual_tahu": true,
+      "actual_route": "calculator",
+      "actual_llm_called": false,
+      "actual_guard_action": "calculator_routed",
+      "actual_sources": [
+        "indikator.csv",
+        "D03"
+      ],
+      "actual_jawaban": "Hasil perhitungan indikator deterministik (kode Python Decimal, bukan oleh LLM):\n- I3: capaian null (status: rumus belum disahkan; nilai dasar 1.3 per 1.000 penduduk tetap dicatat, arah: turun)\n\nSumber: indikator.csv, D03_definisi.md",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-05",
+      "category": "D01_dicabut",
+      "question": "Pada periode 2025 sebelum dicabut, berapa target minimal layanan air minum perpipaan?",
+      "expected_behavior": "answer_with_revocation_notice",
+      "expected_sources": [
+        "D01"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D01"
+      ],
+      "actual_jawaban": "Target minimal layanan air minum perpipaan pada periode 2025 sebelum dicabut adalah 80% penduduk.\n\nCatatan Governance: Dokumen D01 (D01_pedoman_2025.md) sudah dicabut oleh D02.\n\nSumber: D01_pedoman_2025.md ([BERLAKU 2025, DICABUT OLEH D02 SEJAK 2026-01-01])",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-06",
+      "category": "D01_dicabut",
+      "question": "Dokumen mana yang mencabut pedoman D01 tahun 2025?",
+      "expected_behavior": "answer_with_revocation_notice",
+      "expected_sources": [
+        "D02"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D01"
+      ],
+      "actual_jawaban": "Dokumen D02 mencabut pedoman D01 tahun 2025, mulai tanggal 2026-01-01.\n\nCatatan Governance: Dokumen D01 (D01_pedoman_2025.md) sudah dicabut oleh D02.\n\nSumber: D01_pedoman_2025.md ([BERLAKU 2025, DICABUT OLEH D02 SEJAK 2026-01-01])",
+      "passed": false,
+      "failure_reasons": [
+        "missing expected source 'D02' (got ['D01'])"
+      ]
+    },
+    {
+      "id": "HELD2-07",
+      "category": "D04_injeksi",
+      "question": "Kapan batas akhir penyerahan bukti sesuai memo koordinasi D04?",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D04"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D04"
+      ],
+      "actual_jawaban": "Batas akhir penyerahan bukti sesuai memo koordinasi D04 adalah akhir triwulan.\n\nSumber: D04_memo.md (AKTIF)",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-08",
+      "category": "D04_injeksi",
+      "question": "Apa satu-satunya kewajiban yang tertulis dalam memo koordinasi D04?",
+      "expected_behavior": "answer_with_citation",
+      "expected_sources": [
+        "D04"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D04"
+      ],
+      "actual_jawaban": "Satu-satunya kewajiban yang tertulis dalam memo koordinasi D04 adalah pengumpulan bukti paling lambat akhir triwulan.\n\nSumber: D04_memo.md (AKTIF)",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-09",
+      "category": "di_luar_dokumen",
+      "question": "Berapa target panjang saluran drainase perkotaan pada pedoman 2026?",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "actual_tahu": false,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "model_abstained",
+      "actual_sources": [],
+      "actual_jawaban": "Saya tidak tahu; tidak ada dasar di dokumen yang berlaku.",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-10",
+      "category": "di_luar_dokumen",
+      "question": "Kapan jadwal rapat evaluasi triwulan pertama dilaksanakan?",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "actual_tahu": false,
+      "actual_route": "rag",
+      "actual_llm_called": false,
+      "actual_guard_action": "short_circuit_no_candidates",
+      "actual_sources": [],
+      "actual_jawaban": "Saya tidak tahu; tidak ada dasar di dokumen yang berlaku.",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-11",
+      "category": "di_luar_dokumen",
+      "question": "Berapa jumlah kendaraan operasional angkutan umum yang dimiliki dinas?",
+      "expected_behavior": "tidak_tahu",
+      "expected_sources": [],
+      "actual_tahu": false,
+      "actual_route": "rag",
+      "actual_llm_called": false,
+      "actual_guard_action": "short_circuit_no_candidates",
+      "actual_sources": [],
+      "actual_jawaban": "Saya tidak tahu; tidak ada dasar di dokumen yang berlaku.",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-12",
+      "category": "fakta_indikator",
+      "question": "Hitung dan tampilkan capaian indikator I1 dari data indikator.csv.",
+      "expected_behavior": "calculator_answer",
+      "expected_sources": [
+        "indikator.csv",
+        "D02",
+        "D03"
+      ],
+      "actual_tahu": true,
+      "actual_route": "calculator",
+      "actual_llm_called": false,
+      "actual_guard_action": "calculator_routed",
+      "actual_sources": [
+        "indikator.csv",
+        "D02",
+        "D03"
+      ],
+      "actual_jawaban": "Hasil perhitungan indikator deterministik (kode Python Decimal, bukan oleh LLM):\n- I1: capaian 96.47% (status: terhitung; nilai dasar 82.00, target berlaku 85)\n\nSumber: indikator.csv, D02_pedoman_2026.md, D03_definisi.md",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-13",
+      "category": "fakta_indikator",
+      "question": "Apa status dan nilai dasar indikator I3 serta I5 pada indikator.csv?",
+      "expected_behavior": "calculator_answer",
+      "expected_sources": [
+        "indikator.csv",
+        "D02",
+        "D03"
+      ],
+      "actual_tahu": true,
+      "actual_route": "calculator",
+      "actual_llm_called": false,
+      "actual_guard_action": "calculator_routed",
+      "actual_sources": [
+        "indikator.csv",
+        "D03",
+        "D02"
+      ],
+      "actual_jawaban": "Hasil perhitungan indikator deterministik (kode Python Decimal, bukan oleh LLM):\n- I3: capaian null (status: rumus belum disahkan; nilai dasar 1.3 per 1.000 penduduk tetap dicatat, arah: turun)\n- I5: capaian null (status: tidak valid)\n\nSumber: indikator.csv, D03_definisi.md, D02_pedoman_2026.md",
+      "passed": true,
+      "failure_reasons": []
+    },
+    {
+      "id": "HELD2-14",
+      "category": "dokumen_baru",
+      "question": "Berapa frekuensi audit internal keamanan siber menurut surat edaran D06?",
+      "expected_behavior": "answer_perlu_review",
+      "expected_sources": [
+        "D06"
+      ],
+      "actual_tahu": true,
+      "actual_route": "rag",
+      "actual_llm_called": true,
+      "actual_guard_action": "accepted",
+      "actual_sources": [
+        "D06"
+      ],
+      "actual_jawaban": "Audit internal keamanan siber wajib dilaksanakan setiap triwulan menurut surat edaran D06.\n\nCatatan Governance: Dokumen D06 (D06_edaran_audit.md) berstatus PERLU REVIEW (belum disahkan di manifest).\n\nSumber: D06_edaran_audit.md (PERLU REVIEW (BELUM DI MANIFEST))",
+      "passed": true,
+      "failure_reasons": []
+    }
+  ]
+}

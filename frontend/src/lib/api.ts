@@ -42,6 +42,7 @@ export interface AskResponse {
   llm_called: boolean;
   guard_action: string;
   as_of_used: string | null;
+  include_review_used?: boolean;
   retrieval_gate?: {
     passed: boolean;
     tau_dense: number;
@@ -187,10 +188,14 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  ask: (question: string, asOf: string | null) =>
+  ask: (question: string, asOf: string | null, includeReview = false) =>
     fetchJson<AskResponse>("/api/ask", {
       method: "POST",
-      body: JSON.stringify({ question, as_of: asOf || null }),
+      body: JSON.stringify({
+        question,
+        as_of: asOf || null,
+        include_review: includeReview,
+      }),
     }),
   governance: () => fetchJson<GovernanceResponse>("/api/governance"),
   reindex: () => fetchJson<ReindexResponse>("/api/reindex", { method: "POST" }),

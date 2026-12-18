@@ -159,6 +159,7 @@ def run_held_out_evaluation(
     *,
     root: Path = PROJECT_ROOT,
     questions_path: Path | None = None,
+    calibration_path: Path | None = None,
     output_json: Path | None = None,
     output_md: Path | None = None,
     write_markdown: bool = True,
@@ -167,11 +168,10 @@ def run_held_out_evaluation(
     settings = load_app_settings()
     assets = load_assets_config()
     q_file = questions_path or (root / "eval" / "questions.yaml")
+    cal_file = calibration_path or (root / "reports" / "retrieval_calibration.json")
     questions_data = yaml.safe_load(q_file.read_text(encoding="utf-8"))
     held_out_items: list[dict[str, Any]] = list(questions_data["held_out"])
-    calibration_data = json.loads(
-        (root / "reports" / "retrieval_calibration.json").read_text(encoding="utf-8")
-    )
+    calibration_data = json.loads(cal_file.read_text(encoding="utf-8"))
     thresholds = calibration_data["selected_thresholds"]
     provenance = collect_provenance(root, settings, assets)
 
@@ -286,6 +286,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Path to evaluation YAML file (defaults to eval/questions.yaml).",
     )
     parser.add_argument(
+        "--calibration",
+        type=Path,
+        default=None,
+        help="Path to calibration JSON file (defaults to reports/retrieval_calibration.json).",
+    )
+    parser.add_argument(
         "--output-json",
         type=Path,
         default=None,
@@ -309,6 +315,7 @@ if __name__ == "__main__":
     cli_args = _parse_args()
     run_held_out_evaluation(
         questions_path=cli_args.questions,
+        calibration_path=cli_args.calibration,
         output_json=cli_args.output_json,
         output_md=cli_args.output_md,
         write_markdown=not cli_args.no_markdown,

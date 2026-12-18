@@ -30,7 +30,7 @@ Angka capaian indikator tidak pernah dihitung oleh model: `calculator.py` memaka
 
 ## 4. Pemantauan setelah dipasang
 
-Tim TI memantau `/v1/telemetry` dan `logs/gateway_audit.jsonl` untuk melihat pemakaian memori proses, TTFT, latensi p50/p95, lonjakan status 401/429/503 per aplikasi, rasio jawaban "tidak tahu", serta peringatan sanitasi pada dokumen baru. Skrip `scripts/run_evaluation.py` wajib dijalankan ulang setiap kali dokumen atau model diganti. Pada 14 soal uji `held_out` yang dibekukan saat ini, skor jujurnya adalah **9 lulus dan 5 gagal** (penyebab utama: kalimat tunggal memo D04 berada di bawah ambang kemiripan `tau_dense` sehingga dijawab "tidak tahu", serta sitasi tunggal pada soal dua dokumen; rincian lengkap di `docs/hasil_uji_pertanyaan.md`).
+Tim TI memantau `/v1/telemetry` dan `logs/gateway_audit.jsonl` untuk melihat pemakaian memori proses, TTFT, latensi p50/p95, lonjakan status 401/429/503 per aplikasi, rasio jawaban "tidak tahu", serta peringatan sanitasi pada dokumen baru. Skrip `scripts/run_evaluation.py` wajib dijalankan ulang setiap kali dokumen atau model diganti. Pada set `held_out` `v1`, skor baseline adalah **9/14** (10/14 diagnostik setelah judul memo disertakan pada `<dokumen_sumber>`); pada set generalisasi baru `held_out_v2` yang disjoin, skornya adalah **12/14 lulus (85,71%) dan 2 gagal** (rincian lengkap di `docs/hasil_uji_pertanyaan.md`).
 
 <!-- pagebreak -->
 
@@ -48,7 +48,7 @@ Untuk kantor konsultan 30 orang yang menangani dokumen klien yang bersifat rahas
 
 ## Risiko yang perlu diketahui
 
-- Pada pengujian 14 pertanyaan, 5 jawaban belum sesuai harapan (misalnya hanya menyebut satu dokumen rujukan dari seharusnya dua, atau terlalu berhati-hati menjawab "tidak tahu" pada memo yang sangat pendek). Untuk keputusan penting, staf tetap wajib memeriksa dokumen aslinya.
+- Pada pengujian 14 pertanyaan terbaru (`held_out_v2`), 12 jawaban lulus dan 2 belum sesuai harapan (misalnya hanya menyebut satu dokumen rujukan dari dua yang diharapkan). Untuk keputusan penting, staf tetap wajib memeriksa dokumen aslinya.
 - Di komputer uji, satu jawaban membutuhkan waktu sekitar 4 detik dan hanya 2 pertanyaan yang diproses bersamaan, sedangkan pertanyaan berikutnya harus mengantre. Jika puluhan staf bertanya pada detik yang sama, diperlukan komputer server yang lebih kuat.
 - Mutu jawaban bergantung penuh pada kerapian dokumen sumber. Dokumen baru yang belum disahkan otomatis diberi tanda "perlu ditinjau" dan dikarantina dari pencarian umum sampai disetujui penanggung jawab.
 - Prototipe ini berjalan di satu mesin tanpa komputer cadangan, sehingga layanan akan berhenti sementara apabila mesin tersebut mati atau sedang dirawat.
@@ -74,7 +74,7 @@ Jadwal yang disarankan: minggu 1–2 pemasangan di satu mesin dan uji coba oleh 
 
 ## Yang tidak dijanjikan
 
-- Tidak menjamin jawaban 100% benar; capaian uji otomatis saat ini adalah 9 dari 14 soal.
+- Tidak menjamin jawaban 100% benar; capaian uji otomatis saat ini adalah 12 dari 14 soal pada `held_out_v2` (naik dari 9/14 pada baseline `v1`).
 - Tidak menggantikan peran konsultan maupun peninjauan hukum atas kontrak dan dokumen klien.
 - Tidak secepat layanan AI awan berbayar, dan tidak bisa menjawab pengetahuan umum di luar dokumen kantor yang dimasukkan.
 - Belum membaca berkas PDF atau Word secara langsung, belum bisa diakses dari luar kantor, dan belum memisahkan hak akses dokumen per divisi; ketiganya memerlukan pengembangan tahap berikutnya.

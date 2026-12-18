@@ -387,7 +387,7 @@
       "name": "Prompt Heading Context, Explicit perlu_review Workflow & Honest v1/v2 Evaluation",
       "description": "Freeze eval/questions_v2.yaml (expanded calibration covering short memos, revocations, and multi-source citations + brand-new disjoint held_out_v2) before RAG changes; include chunk.heading inside <dokumen_sumber> in prompting.py; add explicit operator controls for perlu_review documents (manage.py approve <DOC_ID> + opt-in include_review toggle with BELUM DISAHKAN warning in :8001/UI); preserve evaluation_v1_0006df6.json and evaluation_v1_head.json untouched while reporting v1 diagnostic vs held_out_v2 generalization honestly in docs and 2-page PDF.",
       "behavior": "eval/questions.yaml (v1), evaluation_v1_0006df6.json, and evaluation_v1_head.json remain unmodified; short memos carry their heading inside <dokumen_sumber>; unapproved files stay quarantined by default unless opted-in via include_review=true (labeled BELUM DISAHKAN) or approved via manage.py approve; held_out_v2 is evaluated once with calibration_v2 thresholds and reported transparently alongside v1; Penjelasan_AI_Pribadi_2Halaman.pdf stays exactly 2 pages.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F07",
         "F08",
@@ -395,7 +395,7 @@
         "F12",
         "F13"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-18T14:33:35Z on working tree on top of 546f03a (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Frontend/Python Build, Lint & Architecture",

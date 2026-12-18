@@ -237,6 +237,7 @@ _CSRF_SIMPLE_CONTENT_TYPES = (
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     as_of: date | None = None
+    include_review: bool = False
 
 
 class SyncRequest(BaseModel):
@@ -429,6 +430,7 @@ def create_assistant_app(
             embed_client=emb,
             thresholds=thresholds,
             as_of=req.as_of,
+            include_review=req.include_review,
         )
         answer = answer_from_retrieval(req.question, retrieval, chat_client=chat)
 
@@ -449,6 +451,7 @@ def create_assistant_app(
             "llm_called": answer.llm_called,
             "guard_action": answer.guard_action,
             "as_of_used": req.as_of.isoformat() if req.as_of else date.today().isoformat(),
+            "include_review_used": req.include_review,
             "retrieval_gate": {
                 "passed": retrieval.passed_gate,
                 "tau_dense": retrieval.tau_dense,
