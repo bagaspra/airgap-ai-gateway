@@ -1,27 +1,30 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-18T19:26:00+08:00
-- **Current Objective:** All 13 features (`F01`–`F13`) are `passing`; all 10 security & bug audit findings (`BUG-01`–`BUG-10`) fixed and verified with regression tests.
+- **Last Updated:** 2026-12-18T21:58:00+08:00
+- **Current Objective:** Phase 2 Enhancement Harness (`F14`–`F17`) registered and validated (`WIP=0`, `F01`–`F13` `passing`, `F14`–`F17` `not_started`). Waiting for user confirmation before activating `F14`.
 
 ## Current State
-- **Last commit:** pending F13 commit on top of `772f878`
-- **Active Feature:** None (`WIP=0`, `F01`–`F13` are `passing`)
-- **Test Status:** `62 passed` (unit + live E2E) | `manage.py demo-check` `9/9 PASS` | `VCR = 13/13` (`1.00`)
+- **Last commit:** pending harness planning commit on top of `fa084cb` | `clean-state-check.sh`: verified
+- **Active Feature:** None (`WIP=0`, `F01`–`F13` are `passing`, `F14`–`F17` are `not_started`)
+- **Test Status:** `70 passed` across unit & live E2E suites + `9/9` `manage.py demo-check` scenarios | `VCR = 13/13` (`1.00`)
+
+## In Progress
+- Nothing active (`WIP=0`). `F14`–`F17` scoped and ready.
 
 ## What Changed Recently
-- **Completed `F13`**:
-  - `docs/penjelasan_2_halaman.md` (page 1 technical: model/hardware/license, RAG vs long-context vs fine-tuning, security, monitoring; page 2 leadership: benefits, risks, cost/timeline for 30 people, prerequisites, non-promises).
-  - `scripts/render_brief_pdf.py` renders it to `docs/Penjelasan_AI_Pribadi_2Halaman.pdf`: exactly 2 A4 pages, no shrink needed (scales `[1.0, 1.0]`), refuses to write if content would shrink below 80%.
-  - `README.md`: offline runbook, curl examples, architecture, assumptions (`periode`/`revisi`, I1 target, I3–I5, D04), AI-tool disclosure, honest "belum sempat" list (incl. 5/14 eval failures).
-  - `manage.py`: runtime key provisioning now carries over hashes from `config/api_keys.yaml` so keys made with `scripts/new_key.py` (e.g. `penguji_demo`) still work when `.env` is absent.
-  - `tests/test_deliverables.py` (`4 passed`).
+- **Phase 2 Harness Preparation (`F14`–`F17` & `ADR-009`..`ADR-011`)**:
+  - Registered `F14` (Contextual Short-Document Chunking & Multi-Source RAG Grounding), `F15` (Offline PDF & DOCX Document Ingestion), `F16` (30-User Concurrent Load & Queue Saturation Benchmark), and `F17` (Guarded SSE Answer Streaming, Playwright Browser Verification & Final Docs Sync) in `feature_list.json` (`state="not_started"`, 3-layer verification each).
+  - Documented `ADR-009`, `ADR-010`, and `ADR-011` in `DECISIONS.md` and synced `docs/architecture.md` and `docs/quality-document.md`.
+- **Previous Milestones**:
+  - Remediated all 10 security & bug audit findings (`BUG-01`–`BUG-10`) with regression suite `tests/test_security_audit_fixes.py` (`70 passed`).
+  - Resolved all 5 audit items on the 2-page brief PDF (`page scales: [1.0, 1.0]`) and populated real CPU/Vulkan `tok/s` in `reports/benchmark.json`.
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F13`: Layer 1 `4 passed`; Layer 2 `clean-state-check.sh` (`62 passed`); Layer 3 `manage.py demo-check` `9/9 PASS`.
+- `python scripts/feature_state.py validate`: `17 features tracked, passing=13, active=[]`.
+- `bash scripts/check-arch.sh`: PASSED (`8` rules, `0` violations).
 
 ## Blockers
 - None.
 
 ## Next Steps
-- User reviews README "Pemakaian alat bantu AI" wording and the cost estimates in the brief, then zips/pushes the repo and emails `hrd@tata.id` with CV.
-- Optional improvements (documented in README): fix HELD-07/08 (short D04 memo below threshold), multi-source citation for HELD-01/06.
+- **Recommended Next Step:** Upon user go-ahead, run `bash scripts/activate-feature.sh F14` and implement `F14` under `WIP=1`.

@@ -353,6 +353,127 @@
           "repair": "Fix any failing health check, 401 probe, citation scenario, or 5-row idempotent indicator sync reported by demo-check."
         }
       ]
+    },
+    {
+      "id": "F14",
+      "name": "Contextual Short-Document Chunking & Multi-Source RAG Grounding",
+      "description": "Enrich short/single-paragraph document chunks in retrieval.py with their document title/heading context for dense + BM25 indexing, refine prompting.py so multi-document synthesis cites every contributing retrieved source, re-calibrate retrieval_calibration.json strictly on the frozen F06 calibration split (6 items, held_out untouched), and re-run scripts/run_evaluation.py to update reports/evaluation.json and docs/hasil_uji_pertanyaan.md honestly.",
+      "behavior": "Short memos like D04 carry heading context in embed_text and tokens without altering data/; calibration runs exclusively on the 6 calibration questions (held_out_touched=false); held-out evaluation runs honestly and reports every pass and failure as-is.",
+      "state": "not_started",
+      "dependencies": [
+        "F07",
+        "F08",
+        "F12"
+      ],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant scripts tests && $PY -m compileall -q src/assistant scripts",
+          "repair": "Fix ruff, syntax, or module boundary issues in src/assistant or evaluation scripts."
+        },
+        {
+          "label": "Layer 2: Chunking, Multi-Source Prompt & Calibration Integrity Tests",
+          "cmd": "$PY -m pytest tests/test_retrieval.py tests/test_answer_pipeline.py tests/test_evaluation_report.py -q",
+          "repair": "Verify short chunks include heading context, held_out is never read during calibration, and evaluation report schema remains valid."
+        },
+        {
+          "label": "Layer 3: Live Re-Calibration & Held-Out Evaluation",
+          "cmd": "$PY -m pytest tests/e2e/test_retrieval_live.py -q && $PY scripts/run_evaluation.py && $PY -m pytest tests/test_evaluation_report.py -q",
+          "repair": "Re-calibrate against live bge-m3 using only the 6 calibration items, then run held-out evaluation against the live 5-process stack and verify reports."
+        }
+      ]
+    },
+    {
+      "id": "F15",
+      "name": "Offline PDF & DOCX Document Ingestion (perlu_review Governance)",
+      "description": "Add pure-Python offline text extraction for .pdf (pypdf) and .docx (python-docx) in src/assistant/parsers.py, wired into governance.py with file-size bounds, zero macro/external-entity execution, full sanitizer.py cleansing, and automatic perlu_review quarantine until approved in documents_manifest.yaml. Keep original data/ untouched.",
+      "behavior": "Dropping a new .pdf or .docx into a documents directory and calling POST /api/reindex extracts text offline, strips hidden comments/tags, lists the document as perlu_review in GET /api/governance, quarantines it from general queries by default, and answers with a PERLU REVIEW notice when explicitly queried by doc_id.",
+      "state": "not_started",
+      "dependencies": [
+        "F05",
+        "F10"
+      ],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check src/assistant tests && $PY -m compileall -q src/assistant",
+          "repair": "Fix lint, typing, or import boundary errors in src/assistant/parsers.py and governance.py."
+        },
+        {
+          "label": "Layer 2: PDF/DOCX Parser, Size Cap & Data Integrity Tests",
+          "cmd": "$PY -m pytest tests/test_document_parsers.py tests/test_data_integrity.py -q",
+          "repair": "Ensure .pdf and .docx fixtures extract clean paragraphs, oversized/corrupt files fail safely without crashing reindex, prompt-injection text is sanitized, and data/SHA256SUMS stays intact."
+        },
+        {
+          "label": "Layer 3: Live Stack PDF/DOCX Re-Index & Grounded Query E2E",
+          "cmd": "$PY -m pytest tests/e2e/test_pdf_docx_live.py -q",
+          "repair": "Verify live :8001 /api/reindex indexes temporary PDF and DOCX fixtures through Gateway :8000 bge-m3 and answers explicit doc_id queries with PERLU REVIEW notices."
+        }
+      ]
+    },
+    {
+      "id": "F16",
+      "name": "30-User Concurrent Load & Queue Saturation Benchmark",
+      "description": "Implement scripts/load_test.py simulating 30 concurrent office requests (mixed chat completions, indicator calculator routing, and queue-overflow bursts) against the live offline stack (:8000/:8001) and writing real measured throughput, p50/p95 latency, HTTP 200 vs 429 Retry-After counts, and peak RSS provenance to reports/load_test.json.",
+      "behavior": "Under 30 concurrent requests, the server never crashes or leaks BoundedQueueGate slots (in_flight and queued return to 0 after completion), overflow requests receive deterministic HTTP 429 with Retry-After, indicator requests return exact Decimal values, and reports/load_test.json records real measured numbers with provenance.",
+      "state": "not_started",
+      "dependencies": [
+        "F04",
+        "F10",
+        "F12"
+      ],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Lint, Syntax & Architecture",
+          "cmd": "bash scripts/check-arch.sh && $PY -m ruff check scripts tests && $PY -m compileall -q scripts",
+          "repair": "Fix lint or syntax issues in scripts/load_test.py and load test suites."
+        },
+        {
+          "label": "Layer 2: Concurrency Harness & Report Schema Unit Tests",
+          "cmd": "$PY -m pytest tests/test_load_report.py -q",
+          "repair": "Verify load_test.py concurrency runner against a deterministic mock transport and validate provenance + queue-drain assertions."
+        },
+        {
+          "label": "Layer 3: Live 30-User Concurrency Run",
+          "cmd": "$PY scripts/load_test.py && $PY -m pytest tests/e2e/test_load_live.py -q",
+          "repair": "Run the 30-user concurrent workload against the live stack and ensure queue drains to 0 with valid reports/load_test.json."
+        }
+      ]
+    },
+    {
+      "id": "F17",
+      "name": "Guarded SSE Answer Streaming (:8001 <-> UI), Playwright Browser Verification & Final Docs Sync",
+      "description": "Add POST /api/ask/stream SSE endpoint on :8001 and progressive streaming UI in AssistantWorkspace.tsx that streams live progress/draft updates while enforcing guard.py verification before committing the final answer (replacing ungrounded output with 'tidak tahu'), verify the rendered console in a real headless Chromium browser via Playwright (zero console/page errors, zero external network requests), and sync README.md + 2-page PDF with the new capabilities and measured metrics.",
+      "behavior": "Browser UI streams progressive SSE events and commits only guard.py-verified answers/citations; non-streaming POST /api/ask remains intact for CLI/eval; Playwright confirms :8001 renders all 3 workspaces offline with 0 console errors and 0 external requests; Penjelasan_AI_Pribadi_2Halaman.pdf remains exactly 2 pages and manage.py demo-check passes all scenarios.",
+      "state": "not_started",
+      "dependencies": [
+        "F11",
+        "F13",
+        "F14",
+        "F15",
+        "F16"
+      ],
+      "evidence": "",
+      "layers": [
+        {
+          "label": "Layer 1: Frontend Build, Lint & Architecture",
+          "cmd": "(cd frontend && npm run build) && bash scripts/check-arch.sh && $PY -m ruff check src scripts tests && $PY -m compileall -q src scripts",
+          "repair": "Fix TypeScript/Vite build errors, architecture rule violations, or Python lint findings."
+        },
+        {
+          "label": "Layer 2: Guarded SSE Stream & Deliverable Tests",
+          "cmd": "$PY -m pytest tests/test_sse_guard.py tests/test_ui_static.py tests/test_deliverables.py -q",
+          "repair": "Ensure ungrounded streamed drafts are revoked/replaced by guard.py on the final SSE commit event, static assets remain 0% CDN, and the 2-page PDF renders cleanly."
+        },
+        {
+          "label": "Layer 3: Playwright Real-Browser Offline E2E & Demo Gate",
+          "cmd": "$PY -m pytest tests/e2e/test_browser_playwright.py -q && $PY manage.py demo-check",
+          "repair": "Fix any browser console/page error, external network request, SSE UI binding issue, or failing demo-check scenario."
+        }
+      ]
     }
   ]
 }

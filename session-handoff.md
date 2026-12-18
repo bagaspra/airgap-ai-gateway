@@ -1,22 +1,23 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-17T23:40:00+08:00
-- **Current Objective:** Project complete (`VCR = 13/13`, `62 passed`, `demo-check 9/9`). Awaiting user review and submission.
+- **Last Updated:** 2026-12-18T21:58:00+08:00
+- **Current Objective:** Phase 2 features `F14`–`F17` registered in `feature_list.json` (`state="not_started"`, `WIP=0`) with `ADR-009`..`ADR-011` in `DECISIONS.md`. Ready to activate `F14` when instructed.
 
 ## Completed This Session
-- `F13`: two-page brief (`docs/penjelasan_2_halaman.md` → `docs/Penjelasan_AI_Pribadi_2Halaman.pdf`, exactly 2 pages), `README.md`, `scripts/render_brief_pdf.py`, `tests/test_deliverables.py`, runtime key carry-over fix in `manage.py`.
+- Scoped and registered `F14`, `F15`, `F16`, and `F17` in `feature_list.json` with explicit dependencies and 3-layer verification gates.
+- Recorded `ADR-009` (heading-contextualized chunking without `held_out` leakage), `ADR-010` (offline PDF/DOCX ingestion with `perlu_review` quarantine), and `ADR-011` (two-phase guarded SSE streaming + 30-user load benchmark + Playwright browser E2E) in `DECISIONS.md`.
+- Synced `docs/architecture.md`, `docs/quality-document.md`, and `PROGRESS.md`.
 
 ## Files Modified
-- `docs/penjelasan_2_halaman.md`, `docs/Penjelasan_AI_Pribadi_2Halaman.pdf`, `README.md`
-- `scripts/render_brief_pdf.py`, `manage.py`, `tests/test_deliverables.py`
-- `feature_list.json`, `PROGRESS.md`, `session-handoff.md`, `docs/quality-document.md`
+- `feature_list.json`, `DECISIONS.md`, `docs/architecture.md`, `docs/quality-document.md`, `PROGRESS.md`, `session-handoff.md`
 
 ## Verification Evidence
-- `bash scripts/verify-feature.sh F13` -> `[VERIFIED] F13 -> passing`.
+- `python scripts/feature_state.py validate` -> `OK: 17 features tracked, passing=13, active=[]`.
+- `bash scripts/check-arch.sh` -> `PASSED (8 rules verified, 0 violations)`.
 
 ## Blockers
 - None.
 
 ## Next Session / Recommended Next Step
-1. Before the interview: run `manage.py start` with Wi-Fi off, then `manage.py demo-check`, and open `http://127.0.0.1:8001`.
-2. If time allows: address HELD-07/08 and HELD-01/06 (see README "Yang belum sempat"), then re-run `scripts/run_evaluation.py` and regenerate the PDF if numbers change.
+1. Activate `F14`: `bash scripts/activate-feature.sh F14`.
+2. Execute `F14` -> `F15` -> `F16` -> `F17` sequentially under `WIP=1`.

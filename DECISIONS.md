@@ -54,3 +54,23 @@ Dokumen ini mencatat keputusan arsitektur utama beserta alasan teknis dan konsek
   - Bundle UI hasil build di-commit agar penguji tidak membutuhkan Node.
   - Aturan state machine dipindah ke `scripts/feature_state.py` (validasi skema, `activate`, `check-verifiable`, `mark-passing`), dipakai oleh `activate-feature.sh`, `verify-feature.sh`, dan `clean-state-check.sh`. Layer memakai `$PY` yang diekspor gerbang dan menyertakan `ruff check` di Layer 1.
 - **Alasan:** Status `passing` harus berarti perilaku runtime nyata sudah terbukti, bukan sekadar mock lulus; aturan WIP=1 dan "no skipping states" di `AGENTS.md` kini ditegakkan otomatis, dan evidence mencatat dengan jujur apakah pengujian dilakukan pada tree bersih atau perubahan yang belum di-commit.
+
+## ADR-009: Perbaikan Chunking Berkonteks Heading Tanpa Kebocoran Set Evaluasi `held_out` (`F14`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:** Pada evaluasi `F12`, memo pendek satu kalimat seperti `D04_memo.md` (*"Pengumpulan bukti paling lambat akhir triwulan."*) kehilangan konteks judul dokumen (`# D04 Memo koordinasi`) saat dipecah menjadi chunk terpisah, sehingga skor `bge-m3` jatuh di bawah ambang `tau_dense` (`HELD-07`/`HELD-08`), dan pertanyaan multi-pedoman (`HELD-01`/`HELD-06`) terkadang hanya mengutip satu sumber.
+- **Keputusan:** Memperbaiki representasi chunk secara arsitektural (menyertakan heading/judul dokumen ke `embed_text` dan token BM25 pada chunk pendek, serta memperjelas aturan sitasi multi-dokumen di `prompting.py`), lalu menjalankan kalibrasi ulang **hanya** terhadap 6 soal `calibration` (`held_out_touched: false`) sebelum mengevaluasi 14 soal `held_out`. Berkas asli di `data/` tetap tidak boleh disentuh (`data/SHA256SUMS`).
+- **Alasan:** Menyelesaikan akar masalah retrieval pada memo pendek secara prinsipil tanpa melanggar integritas pemisahan *calibration vs held-out*.
+
+## ADR-010: Ekstraksi Teks Offline `.pdf` & `.docx` dengan Karantina `perlu_review` (`F15`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:** Kantor konsultan 30 orang di dunia nyata sering menerima surat edaran atau pedoman baru dalam format `.pdf` dan `.docx`, bukan hanya `.md`/`.txt`.
+- **Keputusan:** Menambahkan modul `src/assistant/parsers.py` menggunakan pustaka Python murni terpin (`pypdf` dan `python-docx`) dengan batas ukuran berkas, tanpa eksekusi makro/referensi eksternal, melewati seluruh pipeline `sanitizer.py` + `xml_escape`, dan otomatis diberi status `perlu_review` (dikarantina dari pencarian umum `include_review=False` sampai disetujui di `config/documents_manifest.yaml`).
+- **Alasan:** Memperluas kemampuan demo wawancara saat penguji menambahkan dokumen PDF/Word baru secara offline tanpa membuka celah *prompt injection* atau DoS memori.
+
+## ADR-011: Two-Phase Guarded SSE Streaming, Uji Beban 30 Pengguna, & Verifikasi Browser Playwright (`F16`–`F17`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:** (1) Klaim kapasitas untuk kantor 30 orang memerlukan bukti uji beban konkuren nyata (`reports/load_test.json`), bukan sekadar estimasi teoritis. (2) Menambahkan SSE streaming di UI `:8001` tidak boleh melompati validasi `guard.py` (jangan sampai sitasi palsu atau angka halusinasi terlanjur dianggap sah oleh pengguna). (3) UI yang telah dirombak perlu diverifikasi di mesin browser Chromium sungguhan secara offline.
+- **Keputusan:**
+  - `F16`: Membuat `scripts/load_test.py` untuk menguji 30 permintaan konkuren campuran terhadap stack aktif, memverifikasi antrean terbatas (`429 + Retry-After`) dan pelepasan slot kembali ke `0`.
+  - `F17`: Menambahkan `POST /api/ask/stream` dengan protokol *two-phase guarded SSE* (`stage`/`draft` → event akhir `final` yang sudah diverifikasi `guard.py` dan mengganti draf menjadi `"tidak tahu"` bila gagal validasi), mempertahankan `POST /api/ask` non-streaming untuk CLI/evaluasi, serta menambahkan tes E2E Playwright headless (`0` console error, `0` request jaringan eksternal).
+- **Alasan:** Menghadirkan responsivitas streaming kelas produksi di UI tanpa mengorbankan jaminan deterministik `guard.py` maupun disiplin 100% *air-gapped*.

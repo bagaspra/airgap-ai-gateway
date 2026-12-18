@@ -241,10 +241,11 @@ tata-private-ai-server/
 │   ├── common/                   # Config, logging terstruktur, util hash kunci
 │   ├── gateway/                  # :8000 – auth, antrean, rate limit, proxy SSE, telemetri
 │   └── assistant/                # :8001
+│       ├── parsers.py            # Ekstraksi teks offline .md/.txt/.pdf/.docx (F15)
 │       ├── governance.py
 │       ├── sanitizer.py
-│       ├── retrieval.py          # dense + BM25 + RRF + ambang absolut
-│       ├── guard.py              # JSON schema + validasi sitasi/angka
+│       ├── retrieval.py          # Heading-contextualized chunking + dense/BM25/RRF + ambang absolut (F07, F14)
+│       ├── guard.py              # JSON schema + validasi sitasi/angka (non-stream & guarded SSE commit)
 │       ├── calculator.py
 │       ├── outbox.py             # outbox SQLite + sync worker idempoten
 │       └── static/               # Hasil build UI lokal (0% CDN, font .woff2 + Lucide SVG lokal)
