@@ -179,7 +179,12 @@ def create_app(
             return JSONResponse(
                 status_code=429,
                 headers={"Retry-After": str(exc.retry_after_sec)},
-                content={"error": {"message": "Rate limit exceeded for application key."}},
+                content={
+                    "error": {
+                        "code": "rate_limit_exceeded",
+                        "message": "Rate limit exceeded for application key.",
+                    }
+                },
             )
 
     async def _read_json_object(
@@ -402,7 +407,12 @@ def create_app(
             return JSONResponse(
                 status_code=429,
                 headers={"Retry-After": "1"},
-                content={"error": {"message": "Gateway embedding queue is full."}},
+                content={
+                    "error": {
+                        "code": "embed_queue_full",
+                        "message": "Gateway embedding queue is full.",
+                    }
+                },
             )
         except httpx.HTTPError as exc:
             elapsed_ms = (time.perf_counter() - start) * 1000.0
@@ -516,7 +526,12 @@ def create_app(
                 return JSONResponse(
                     status_code=429,
                     headers={"Retry-After": "1"},
-                    content={"error": {"message": "Gateway inference queue is full."}},
+                    content={
+                        "error": {
+                            "code": "queue_full",
+                            "message": "Gateway inference queue is full.",
+                        }
+                    },
                 )
             except httpx.HTTPError as exc:
                 elapsed_ms = (time.perf_counter() - start) * 1000.0
@@ -582,7 +597,12 @@ def create_app(
             return JSONResponse(
                 status_code=429,
                 headers={"Retry-After": "1"},
-                content={"error": {"message": "Gateway inference queue is full."}},
+                content={
+                    "error": {
+                        "code": "queue_full",
+                        "message": "Gateway inference queue is full.",
+                    }
+                },
             )
 
         stream_ctx = client.stream("POST", upstream_url, json=body, headers=headers)

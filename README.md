@@ -9,6 +9,7 @@ Server AI lokal (`:8000`) yang bisa dipakai banyak aplikasi kantor dengan API ke
 | Penjelasan dua halaman (PDF) | [docs/Penjelasan_AI_Pribadi_2Halaman.pdf](docs/Penjelasan_AI_Pribadi_2Halaman.pdf) (sumber: [docs/penjelasan_2_halaman.md](docs/penjelasan_2_halaman.md)) |
 | Hasil uji pertanyaan (`v1` & `v2` generalisasi) | [docs/hasil_uji_pertanyaan.md](docs/hasil_uji_pertanyaan.md), [reports/evaluation_v2.json](reports/evaluation_v2.json), [reports/evaluation_v1_0006df6.json](reports/evaluation_v1_0006df6.json) |
 | Benchmark RAM / TTFT / kecepatan | [reports/benchmark.json](reports/benchmark.json), [reports/bagian1_baseline.json](reports/bagian1_baseline.json) |
+| Uji beban multi-key & saturasi antrean | [reports/load_test.json](reports/load_test.json), [scripts/load_test.py](scripts/load_test.py) |
 | Hasil perhitungan indikator | [reports/hasil_indikator.json](reports/hasil_indikator.json) |
 | Arsitektur & keputusan desain | [docs/architecture.md](docs/architecture.md), [DECISIONS.md](DECISIONS.md) |
 | Diagram interaktif offline (HTML) | [docs/diagram_arsitektur.html](docs/diagram_arsitektur.html), [docs/diagram_alur_request.html](docs/diagram_alur_request.html) |
@@ -112,7 +113,7 @@ Saya siap menjelaskan setiap bagian saat wawancara.
 
 - **Hasil evaluasi jujur (`v1` dan `v2`):** pada bank soal `v1` (`0006df6` dan `HEAD`), **5 dari 14** soal gagal (skor **9/14** / `64,29%`) dan **10/14** pada uji diagnostik pasca-perbaikan konteks judul `<dokumen_sumber>`. Pada bank soal generalisasi baru `eval/questions_v2.yaml` (`calibration_v2` `8/8`, `held_out_v2` disjoin), skornya adalah **12/14** (`85,71%`, gagal pada `HELD2-02` dan `HELD2-06`; [detail](docs/hasil_uji_pertanyaan.md)).
 - **Format dokumen:** hanya `.md`/`.txt`; belum ada parser PDF/Word.
-- **Kecepatan & skala:** 2 slot paralel; permintaan ke-3 dan seterusnya antre (`429` jika antrean penuh). Belum diuji beban untuk 30 pengguna bersamaan.
+- **Kecepatan & skala:** 2 slot paralel (`-np 2`); permintaan ke-3 dan seterusnya antre (`429` dengan kode alasan `rate_limit_exceeded`, `queue_full`, atau `embed_queue_full`). Sudah diuji beban via `scripts/load_test.py` (simulasi kedatangan Poisson multi-key untuk 30 staf + uji saturasi burst dengan `0` error `5xx` dan antrean terkuras ke `0` pada laptop demo Radeon 780M; hasil di `reports/load_test.json`).
 - **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh, walaupun arsipnya sudah terpin di `config/assets.yaml`).
 - **Keamanan lanjutan:** belum ada TLS, login per pengguna di UI `:8001`, atau rotasi kunci otomatis; semua port hanya `127.0.0.1`.
 - **UI:** alur tanya-jawab memakai stage-progress guarded SSE (`POST /api/ask/stream`) yang menampilkan progres dan durasi tiap tahapan tanpa membocorkan draf JSON mentah sebelum `guard.py` selesai; ketiga ruang kerja konsol dan navigasi mobile sudah diuji otomatis memakai Playwright (Chromium headless) dengan intersepsi jaringan ketat (`0` request non-loopback dan `0` error konsol).

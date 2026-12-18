@@ -52,7 +52,7 @@ endobj
 endobj
 9 0 obj
 <<
-/Author (Bagas Prasetyo) /CreationDate (D:20261218223209+08'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261218223209+08'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
+/Author (Bagas Prasetyo) /CreationDate (D:20261218223626+08'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261218223626+08'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
   /Subject (\(unspecified\)) /Title (Server AI Pribadi untuk Kantor - Penjelasan 2 Halaman) /Trapped /False
 >>
 endobj
@@ -333,7 +333,7 @@ endstream
 endobj
 12 0 obj
 <<
-/Length 11201
+/Length 11495
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -438,53 +438,52 @@ BT 1 0 0 1 0 26 Tm 11.6 TL /F1 8.8 Tf .035294 .035294 .043137 rg (Pada pengujian
 Q
 Q
 q
-1 0 0 1 48.51969 520.2701 cm
+1 0 0 1 48.51969 508.6701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
-BT 1 0 0 1 0 27.8 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
+BT 1 0 0 1 0 39.4 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 520.2701 cm
+1 0 0 1 58.51969 508.6701 cm
 q
-.035294 .035294 .043137 rg
-BT 1 0 0 1 0 26 Tm /F1 8.8 Tf 11.6 TL (Di komputer uji, satu jawaban membutuhkan waktu sekitar 4 detik dan hanya 2 pertanyaan yang diproses bersamaan,) Tj T* (sedangkan pertanyaan berikutnya harus mengantre. Jika puluhan staf bertanya pada detik yang sama, diperlukan komputer) Tj T* (server yang lebih kuat.) Tj T* ET
+BT 1 0 0 1 0 37.6 Tm 11.6 TL /F1 8.8 Tf .035294 .035294 .043137 rg (Di komputer uji \(laptop demo Radeon 780M, 2 slot\), satu jawaban membutuhkan waktu sekitar 4 detik dan permintaan) Tj T* (berikutnya mengantre \() Tj /F3 8.8 Tf (429) Tj /F1 8.8 Tf ( dengan alasan ) Tj /F3 8.8 Tf (rate_limit_exceeded) Tj /F1 8.8 Tf ( atau ) Tj /F3 8.8 Tf (queue_full) Tj /F1 8.8 Tf (\). Uji beban kedatangan multi-key) Tj T* (\() Tj /F3 8.8 Tf (reports/load_test.json) Tj /F1 8.8 Tf (\) memastikan tidak ada error 500 dan antrean kembali kosong setelah lonjakan; angka ini) Tj T* (adalah kapasitas laptop demo, bukan perkiraan server produksi.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 494.0701 cm
+1 0 0 1 48.51969 482.4701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 494.0701 cm
+1 0 0 1 58.51969 482.4701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL -0.092465 Tw (Mutu jawaban bergantung penuh pada kerapian dokumen sumber. Dokumen baru yang belum disahkan otomatis diberi tanda) Tj T* 0 Tw ("perlu ditinjau" dan dikarantina dari pencarian umum sampai disetujui penanggung jawab.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 467.8701 cm
+1 0 0 1 48.51969 456.2701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 467.8701 cm
+1 0 0 1 58.51969 456.2701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Prototipe ini berjalan di satu mesin tanpa komputer cadangan, sehingga layanan akan berhenti sementara apabila mesin) Tj T* (tersebut mati atau sedang dirawat.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 448.8701 cm
+1 0 0 1 48.51969 437.2701 cm
 q
 .058824 .462745 .431373 rg
 BT 1 0 0 1 0 2.5 Tm /F2 10.5 Tf 13 TL (Perkiraan biaya dan jadwal \(asumsi, perlu konfirmasi harga vendor\)) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 325.0701 cm
+1 0 0 1 48.51969 313.4701 cm
 q
 .960784 .960784 .956863 rg
 n 0 121.8 510.2362 -15.2 re f*
@@ -593,127 +592,127 @@ Q
 Q
 Q
 q
-1 0 0 1 48.51969 322.0701 cm
+1 0 0 1 48.51969 310.4701 cm
 Q
 q
-1 0 0 1 48.51969 287.2701 cm
+1 0 0 1 48.51969 275.6701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 26 Tm /F1 8.8 Tf 11.6 TL (Jadwal yang disarankan: minggu 1\2262 pemasangan di satu mesin dan uji coba oleh 3\2265 konsultan; minggu 3\2264 perapian daftar) Tj T* (pedoman aktif beserta penambahan soal uji dari kasus nyata; minggu 5\2266 pembukaan akses ke seluruh 30 staf di jaringan) Tj T* (kantor dengan evaluasi mingguan.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 268.2701 cm
+1 0 0 1 48.51969 256.6701 cm
 q
 .058824 .462745 .431373 rg
 BT 1 0 0 1 0 2.5 Tm /F2 10.5 Tf 13 TL (Prasyarat dari kantor) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 243.0701 cm
+1 0 0 1 48.51969 231.4701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 243.0701 cm
+1 0 0 1 58.51969 231.4701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Satu penanggung jawab dokumen yang berwenang menetapkan pedoman mana yang masih berlaku dan mana yang sudah) Tj T* (dicabut.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 228.4701 cm
+1 0 0 1 48.51969 216.8701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 4.6 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 228.4701 cm
+1 0 0 1 58.51969 216.8701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 2.8 Tm /F1 8.8 Tf 11.6 TL (Satu komputer khusus di ruang kantor dengan akses fisik terbatas yang terhubung ke jaringan lokal kantor.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 213.8701 cm
+1 0 0 1 48.51969 202.2701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 4.6 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 213.8701 cm
+1 0 0 1 58.51969 202.2701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 2.8 Tm /F1 8.8 Tf 11.6 TL (Kumpulan 30\22650 pertanyaan nyata dari pekerjaan sehari-hari beserta jawaban benarnya sebagai alat ukur mutu sistem.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 187.6701 cm
+1 0 0 1 48.51969 176.0701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 187.6701 cm
+1 0 0 1 58.51969 176.0701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Aturan kerja tertulis bahwa asisten AI hanyalah alat bantu cari rujukan, sedangkan keputusan akhir kepada klien tetap) Tj T* (tanggung jawab konsultan.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 168.6701 cm
+1 0 0 1 48.51969 157.0701 cm
 q
 .058824 .462745 .431373 rg
 BT 1 0 0 1 0 2.5 Tm /F2 10.5 Tf 13 TL (Yang tidak dijanjikan) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 143.4701 cm
+1 0 0 1 48.51969 131.8701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 143.4701 cm
+1 0 0 1 58.51969 131.8701 cm
 q
 BT 1 0 0 1 0 14.4 Tm -0.091525 Tw 11.6 TL /F1 8.8 Tf .035294 .035294 .043137 rg (Tidak menjamin jawaban 100% benar; capaian uji otomatis saat ini adalah 12 dari 14 soal pada ) Tj /F3 8.8 Tf (held_out_v2) Tj /F1 8.8 Tf ( \(naik dari 9/14) Tj T* 0 Tw (pada baseline ) Tj /F3 8.8 Tf (v1) Tj /F1 8.8 Tf (\).) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 128.8701 cm
+1 0 0 1 48.51969 117.2701 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 4.6 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 128.8701 cm
+1 0 0 1 58.51969 117.2701 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 2.8 Tm /F1 8.8 Tf 11.6 TL (Tidak menggantikan peran konsultan maupun peninjauan hukum atas kontrak dan dokumen klien.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 102.6701 cm
+1 0 0 1 48.51969 91.07008 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 102.6701 cm
+1 0 0 1 58.51969 91.07008 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Tidak secepat layanan AI awan berbayar, dan tidak bisa menjawab pengetahuan umum di luar dokumen kantor yang) Tj T* (dimasukkan.) Tj T* ET
 Q
 Q
 q
-1 0 0 1 48.51969 76.47008 cm
+1 0 0 1 48.51969 64.87008 cm
 BT /F1 7 Tf 8.4 TL ET
 0 0 0 rg
 BT 1 0 0 1 0 16.2 Tm /F4 7 Tf 8.4 TL (l) Tj /F1 7 Tf 8.4 TL T* ET
 Q
 q
-1 0 0 1 58.51969 76.47008 cm
+1 0 0 1 58.51969 64.87008 cm
 q
 .035294 .035294 .043137 rg
 BT 1 0 0 1 0 14.4 Tm /F1 8.8 Tf 11.6 TL (Belum membaca berkas PDF atau Word secara langsung, belum bisa diakses dari luar kantor, dan belum memisahkan hak) Tj T* (akses dokumen per divisi; ketiganya memerlukan pengembangan tahap berikutnya.) Tj T* ET
@@ -740,7 +739,7 @@ xref
 trailer
 <<
 /ID 
-[<4dd16873ae50144fe7b67bd07e5845a1><4dd16873ae50144fe7b67bd07e5845a1>]
+[<3ba3bc20a2cabe21fbdc8016854d48d7><3ba3bc20a2cabe21fbdc8016854d48d7>]
 % ReportLab generated PDF document -- digest (http://www.reportlab.com)
 
 /Info 9 0 R
@@ -748,5 +747,5 @@ trailer
 /Size 13
 >>
 startxref
-23072
+23366
 %%EOF

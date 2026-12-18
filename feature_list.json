@@ -449,13 +449,13 @@
       "name": "Realistic Multi-Key Office Load & Burst Saturation Benchmark",
       "description": "Distinguish Gateway 429 error codes (rate_limit_exceeded vs queue_full / embed_queue_full) and implement scripts/load_test.py with two distinct workloads: (1) realistic 30-person office arrival simulation across multiple registered app keys with seeded Poisson inter-arrival pacing measuring queue wait and p50/p95, and (2) concurrent burst saturation verifying zero 5xx, Retry-After + 429 reason codes, exact Decimal calculator accuracy, and clean queue drain (in_flight=0, queued=0) into reports/load_test.json.",
       "behavior": "Gateway 429 JSON responses explicitly state error.code ('rate_limit_exceeded', 'queue_full', or 'embed_queue_full'); realistic multi-key office workload and burst workload complete with 0 HTTP 5xx, 0 leaked queue slots, and honest demo-laptop hardware provenance in reports/load_test.json and docs.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F04",
         "F10",
         "F12"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-18T14:51:49Z on working tree on top of b9a05fd (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

@@ -49,7 +49,7 @@ Untuk kantor konsultan 30 orang yang menangani dokumen klien yang bersifat rahas
 ## Risiko yang perlu diketahui
 
 - Pada pengujian 14 pertanyaan terbaru (`held_out_v2`), 12 jawaban lulus dan 2 belum sesuai harapan (misalnya hanya menyebut satu dokumen rujukan dari dua yang diharapkan). Untuk keputusan penting, staf tetap wajib memeriksa dokumen aslinya.
-- Di komputer uji, satu jawaban membutuhkan waktu sekitar 4 detik dan hanya 2 pertanyaan yang diproses bersamaan, sedangkan pertanyaan berikutnya harus mengantre. Jika puluhan staf bertanya pada detik yang sama, diperlukan komputer server yang lebih kuat.
+- Di komputer uji (laptop demo Radeon 780M, 2 slot), satu jawaban membutuhkan waktu sekitar 4 detik dan permintaan berikutnya mengantre (`429` dengan alasan `rate_limit_exceeded` atau `queue_full`). Uji beban kedatangan multi-key (`reports/load_test.json`) memastikan tidak ada error 500 dan antrean kembali kosong setelah lonjakan; angka ini adalah kapasitas laptop demo, bukan perkiraan server produksi.
 - Mutu jawaban bergantung penuh pada kerapian dokumen sumber. Dokumen baru yang belum disahkan otomatis diberi tanda "perlu ditinjau" dan dikarantina dari pencarian umum sampai disetujui penanggung jawab.
 - Prototipe ini berjalan di satu mesin tanpa komputer cadangan, sehingga layanan akan berhenti sementara apabila mesin tersebut mati atau sedang dirawat.
 
