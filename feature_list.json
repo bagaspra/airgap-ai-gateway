@@ -359,11 +359,11 @@
       "name": "Playwright Real-Browser Offline Console Verification",
       "description": "Add Playwright headless Chromium verification for the compiled :8001 operational console, an optional --with-browser provisioning flag in scripts/setup_assets.py so Chromium can be cached while online for air-gapped runs, and browser-level network interception proving 0 external requests and 0 console/page errors across all 3 workspaces.",
       "behavior": "Against a running :8001 service (and full 5-process stack in Layer 3), headless Chromium renders the Geist-styled console, switches across Asisten, Indikator, and Keamanan workspaces, exercises mobile drawer Escape focus restoration, emits zero console.error/pageerror events, and makes zero non-loopback network requests.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F11"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-18T14:26:41Z on working tree on top of e5f4581 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Lint, Syntax & Architecture",

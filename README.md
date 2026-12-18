@@ -22,6 +22,7 @@ Diuji di Windows 11, Python 3.12, AMD Ryzen + iGPU Radeon 780M, RAM 28 GB. Butuh
 ```powershell
 uv sync --dev                                   # atau: python -m pip install -r requirements.txt
 python scripts/setup_assets.py                  # unduh llama.cpp b13413 + 2 model GGUF, verifikasi SHA-256
+python scripts/setup_assets.py --skip-models --with-browser  # opsional: cache Chromium untuk tes Playwright offline
 ```
 
 Jika unduhan lewat Python lambat, unduh tiga berkas yang tercantum di `config/assets.yaml` lewat browser, taruh di `bin/_downloads/` (zip llama.cpp) dan `models/` (dua `.gguf`), lalu jalankan ulang `setup_assets.py` untuk verifikasi dan ekstraksi. UI sudah ter-build di `src/assistant/static/`, jadi **Node.js tidak diperlukan**.
@@ -114,7 +115,7 @@ Saya siap menjelaskan setiap bagian saat wawancara.
 - **Kecepatan & skala:** 2 slot paralel; permintaan ke-3 dan seterusnya antre (`429` jika antrean penuh). Belum diuji beban untuk 30 pengguna bersamaan.
 - **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh, walaupun arsipnya sudah terpin di `config/assets.yaml`).
 - **Keamanan lanjutan:** belum ada TLS, login per pengguna di UI `:8001`, atau rotasi kunci otomatis; semua port hanya `127.0.0.1`.
-- **UI:** jawaban belum streaming; pemeriksaan desain baru otomatis (`impeccable detect`, regex) tanpa uji visual di browser.
+- **UI:** jawaban belum streaming; ketiga ruang kerja konsol dan navigasi mobile sudah diuji otomatis memakai Playwright (Chromium headless) dengan intersepsi jaringan ketat (`0` request non-loopback dan `0` error konsol).
 - **Ketersediaan:** satu mesin, tanpa cadangan atau pemantauan alarm.
 
 ## Struktur repositori

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -157,6 +159,64 @@ def extract_zip_archive(archive_path: Path, target_dir: Path, executable_name: s
     return exe_path
 
 
+def resolve_cached_chromium_executable() -> Path | None:
+    """Resolve an already-cached Playwright Chromium/headless-shell binary on disk."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        default_exe = Path(pw.chromium.executable_path)
+    if default_exe.is_file():
+        return default_exe
+
+    ms_pw_root = Path(
+        os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+        or (Path.home() / "AppData" / "Local" / "ms-playwright")
+    )
+    if ms_pw_root.is_dir():
+        for pattern in (
+            "chromium_headless_shell-*/chrome-headless-shell-win64/chrome-headless-shell.exe",
+            "chromium-*/chrome-win64/chrome.exe",
+            "chromium_headless_shell-*/chrome-linux/headless_shell",
+            "chromium-*/chrome-linux/chrome",
+        ):
+            matches = sorted(ms_pw_root.glob(pattern), reverse=True)
+            for match in matches:
+                if match.is_file():
+                    return match
+    return None
+
+
+def provision_playwright_chromium(*, verify_only: bool = False) -> Path:
+    """Install or verify local Playwright Chromium binary for offline browser E2E checks."""
+    try:
+        import playwright  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            "Playwright package is not installed; run `uv sync --dev` while online."
+        ) from exc
+
+    cached = resolve_cached_chromium_executable()
+    if cached is not None:
+        print(f"[setup_assets] OK (Playwright Chromium): {cached}", flush=True)
+        return cached
+
+    if not verify_only:
+        print("[setup_assets] Installing/caching Playwright Chromium binary...", flush=True)
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=True,
+        )
+        cached = resolve_cached_chromium_executable()
+        if cached is not None:
+            print(f"[setup_assets] OK (Playwright Chromium): {cached}", flush=True)
+            return cached
+
+    raise FileNotFoundError(
+        "Playwright Chromium executable not found in local cache. "
+        "Run `python scripts/setup_assets.py --with-browser` while online."
+    )
+
+
 def provision_assets(
     assets: AssetsConfig,
     *,
@@ -165,6 +225,7 @@ def provision_assets(
     verify_only: bool = False,
     skip_models: bool = False,
     force_redownload: bool = False,
+    with_browser: bool = False,
     client: httpx.Client | None = None,
 ) -> dict[str, Path]:
     """Download/verify pinned binaries and models into isolated variant dirs; returns paths."""
@@ -213,6 +274,9 @@ def provision_assets(
                 )
             resolved[f"model:{model_key}"] = dest_path
 
+    if with_browser:
+        resolved["browser:chromium"] = provision_playwright_chromium(verify_only=verify_only)
+
     return resolved
 
 
@@ -247,6 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Delete and re-download cached files that fail SHA-256 verification.",
     )
+    parser.add_argument(
+        "--with-browser",
+        action="store_true",
+        help="Also install/verify local Playwright Chromium binary for offline UI verification.",
+    )
     return parser
 
 
@@ -261,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         verify_only=args.verify_only,
         skip_models=args.skip_models,
         force_redownload=args.force_redownload,
+        with_browser=args.with_browser,
     )
     for name, path in resolved.items():
         print(f"READY {name} -> {path}")
