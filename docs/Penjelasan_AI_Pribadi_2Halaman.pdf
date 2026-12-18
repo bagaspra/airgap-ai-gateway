@@ -52,7 +52,7 @@ endobj
 endobj
 9 0 obj
 <<
-/Author (Bagas Prasetyo) /CreationDate (D:20261217230752+08'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261217230752+08'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
+/Author (Bagas Prasetyo) /CreationDate (D:20261218184732+08'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261218184732+08'00') /Producer (ReportLab PDF Library - www.reportlab.com) 
   /Subject (\(unspecified\)) /Title (Server AI Pribadi untuk Kantor - Penjelasan 2 Halaman) /Trapped /False
 >>
 endobj
@@ -63,7 +63,7 @@ endobj
 endobj
 11 0 obj
 <<
-/Length 9724
+/Length 9716
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -71,7 +71,7 @@ q
 1 0 0 1 48.51969 775.3701 cm
 q
 .035294 .035294 .043137 rg
-BT 1 0 0 1 0 3.5 Tm /F2 14.5 Tf 18 TL (Server AI Pribadi untuk Kantor \227 Penjelasan Teknis) Tj T* ET
+BT 1 0 0 1 0 3.5 Tm /F2 14.5 Tf 18 TL (Server AI Pribadi untuk Kantor: Penjelasan Teknis) Tj T* ET
 Q
 Q
 q
@@ -327,7 +327,7 @@ q
 1 0 0 1 58.51969 264.6701 cm
 q
 .035294 .035294 .043137 rg
-BT 1 0 0 1 0 2.8 Tm /F1 8.8 Tf 11.6 TL (Log audit gateway hanya berisi waktu, aplikasi, endpoint, status, dan latensi \227 tanpa isi prompt maupun jawaban.) Tj T* ET
+BT 1 0 0 1 0 2.8 Tm /F1 8.8 Tf 11.6 TL (Log audit gateway hanya berisi waktu, aplikasi, endpoint, status, dan latensi, tanpa isi prompt maupun jawaban.) Tj T* ET
 Q
 Q
 q
@@ -348,7 +348,7 @@ endstream
 endobj
 12 0 obj
 <<
-/Length 10589
+/Length 10585
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -356,7 +356,7 @@ q
 1 0 0 1 48.51969 775.3701 cm
 q
 .035294 .035294 .043137 rg
-BT 1 0 0 1 0 3.5 Tm /F2 14.5 Tf 18 TL (Server AI Pribadi untuk Kantor \227 Ringkasan untuk Pimpinan) Tj T* ET
+BT 1 0 0 1 0 3.5 Tm /F2 14.5 Tf 18 TL (Server AI Pribadi untuk Kantor: Ringkasan untuk Pimpinan) Tj T* ET
 Q
 Q
 q
@@ -750,11 +750,11 @@ xref
 0000001020 00000 n 
 0000001344 00000 n 
 0000001410 00000 n 
-0000011186 00000 n 
+0000011178 00000 n 
 trailer
 <<
 /ID 
-[<f1aadd93c7bc4291831a415f929f314f><f1aadd93c7bc4291831a415f929f314f>]
+[<64d8e9dbd8cff7ab076817fc2f0ea32b><64d8e9dbd8cff7ab076817fc2f0ea32b>]
 % ReportLab generated PDF document -- digest (http://www.reportlab.com)
 
 /Info 9 0 R
@@ -762,5 +762,5 @@ trailer
 /Size 13
 >>
 startxref
-21828
+21816
 %%EOF

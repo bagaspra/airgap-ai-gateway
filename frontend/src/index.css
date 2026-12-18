@@ -91,6 +91,16 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
   }
+
+  button:not(:disabled),
+  a[href],
+  [role="tab"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
 }
 
 .tabular-nums-ledger {
@@ -119,7 +129,7 @@
   letter-spacing: 0.01em;
 }
 
-/* Translucent floating chrome layers (Apple Materials & Depth) */
+/* Translucent floating chrome (R-10 dose cap: 1 element only) */
 .apple-chrome-bar {
   background: var(--chrome-bg);
   backdrop-filter: blur(20px) saturate(180%);
@@ -127,20 +137,17 @@
   box-shadow: inset 0 -1px 0 var(--apple-hairline), 0 1px 0 var(--chrome-specular);
 }
 
+/* Matte structural sidebar so foreground sheets and top bar keep clear hierarchy (R-10) */
 .apple-chrome-sidebar {
-  background: var(--chrome-sidebar-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  background: #efeff4;
   border-right: 1px solid var(--apple-hairline);
 }
 
+/* Flat structural sheet by default; shadow reserved for elevated controls/drawers (R-12) */
 .apple-sheet {
   background: var(--apple-sheet);
   border-radius: 14px;
   border: 1px solid var(--apple-hairline);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 8px 24px -6px rgba(0, 0, 0, 0.05);
 }
 
 /* Instant pointer-down press feedback (Apple §1: Response — kill latency) */
@@ -167,8 +174,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .apple-chrome-bar,
-  .apple-chrome-sidebar {
+  .apple-chrome-bar {
     background: #ffffff;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

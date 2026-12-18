@@ -76,30 +76,58 @@ export function App() {
   const [governance, setGovernance] = useState<GovernanceResponse | null>(null);
   const [indicators, setIndicators] = useState<IndicatorsResponse | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const refreshGovernance = useCallback(async () => {
     try {
       setGovernance(await api.governance());
-    } catch {
-      // ignore background refresh error
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? `Gagal memuat registri dokumen: ${err.message}`
+          : "Gagal menghubungi backend :8001."
+      );
     }
   }, []);
 
   const refreshIndicators = useCallback(async () => {
     try {
       setIndicators(await api.indicators());
-    } catch {
-      // ignore background refresh error
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? `Gagal memuat data indikator: ${err.message}`
+          : "Gagal menghubungi backend :8001."
+      );
     }
   }, []);
 
   const refreshTelemetry = useCallback(async () => {
     try {
       setTelemetry(await api.telemetry());
-    } catch {
-      // ignore background refresh error
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? `Gagal memuat telemetri: ${err.message}`
+          : "Gagal menghubungi backend :8001."
+      );
     }
   }, []);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMobileNavOpen(false);
+        mobileTriggerRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen]);
 
   useEffect(() => {
     void refreshGovernance();
@@ -165,10 +193,12 @@ export function App() {
         <header className="apple-chrome-bar sticky top-0 z-30 h-[52px] px-4 lg:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              ref={mobileTriggerRef}
               type="button"
               onClick={() => setMobileNavOpen((v) => !v)}
               aria-label="Toggle navigasi"
-              className="apple-pressable lg:hidden rounded-[8px] border border-black/[0.08] bg-white/70 p-1.5 text-[#57534E] hover:bg-white cursor-pointer"
+              aria-expanded={mobileNavOpen}
+              className="apple-pressable lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[8px] border border-black/[0.08] bg-white/80 text-[#57534E] hover:bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             >
               {mobileNavOpen ? <IconX className="h-4 w-4" /> : <IconMenu className="h-4 w-4" />}
             </button>
@@ -276,8 +306,11 @@ export function App() {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18 }}
-                  onClick={() => setMobileNavOpen(false)}
-                  className="fixed inset-0 top-[52px] z-20 bg-black/20 backdrop-blur-[2px] lg:hidden"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    mobileTriggerRef.current?.focus();
+                  }}
+                  className="fixed inset-0 top-[52px] z-20 bg-black/20 lg:hidden"
                 />
                 <motion.aside
                   initial={{ x: -DRAWER_WIDTH }}
@@ -325,6 +358,25 @@ export function App() {
 
           {/* Active Workspace with Critically Damped Cross-Fade */}
           <main className="flex-1 min-w-0 p-5 lg:p-8 max-w-[1360px]">
+            {loadError && (
+              <div
+                role="alert"
+                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#FDA4AF] bg-[#FFE4E6]/80 px-4 py-2.5 text-sm text-[#BE123C]"
+              >
+                <span>{loadError}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void refreshGovernance();
+                    void refreshIndicators();
+                    void refreshTelemetry();
+                  }}
+                  className="rounded-[7px] border border-[#FDA4AF] bg-white px-3 py-1 text-xs font-medium text-[#BE123C] hover:bg-[#FFE4E6]"
+                >
+                  Coba Lagi
+                </button>
+              </div>
+            )}
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeTab}

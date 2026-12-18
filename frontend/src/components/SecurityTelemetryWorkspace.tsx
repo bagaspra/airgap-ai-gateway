@@ -254,7 +254,8 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
               {(telemetry?.audit_log_tail ?? []).length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-5 text-sm text-[#6E6E73]">
-                    Belum ada entri audit log yang tercatat.
+                    Belum ada entri audit log. Jalankan probe autentikasi di atas atau kirim
+                    pertanyaan di tab Asisten untuk mencatat trafik gateway.
                   </td>
                 </tr>
               ) : (

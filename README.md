@@ -1,6 +1,6 @@
 # Tata Private AI Server & Asisten Dokumen
 
-Tugas seleksi AI Systems Engineer, PT Tata Bisnis Solusi — Bagas Prasetyo.
+Tugas seleksi AI Systems Engineer, PT Tata Bisnis Solusi (Bagas Prasetyo).
 
 Server AI lokal (`:8000`) yang bisa dipakai banyak aplikasi kantor dengan API key, plus Asisten Dokumen (`:8001`) yang menjawab hanya dari `data/dokumen/`, menghitung `indikator.csv` dengan kode, dan mengirim hasilnya ke `api_tiruan.py` tanpa duplikat. Semua berjalan **tanpa internet**.
 
