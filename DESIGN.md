@@ -1,16 +1,16 @@
 ---
 name: Tata Private AI Server Console
-description: Light-first operational ledger and document governance console for on-premise enterprise AI.
+description: Light-first Apple Fluid Interface & translucent material operational console for on-premise enterprise AI.
 colors:
   deep-teal: "#0F766E"
   deep-teal-hover: "#115E59"
   teal-wash: "#F0FDFA"
   teal-border: "#99F6E4"
-  warm-paper: "#FAFAF9"
+  warm-paper: "#F5F5F7"
   pure-sheet: "#FFFFFF"
-  stone-panel: "#F5F5F4"
-  ledger-border: "#E7E5E4"
-  ledger-border-strong: "#D6D3D1"
+  stone-panel: "#F2F2F7"
+  ledger-border: "rgba(0, 0, 0, 0.08)"
+  ledger-border-strong: "rgba(0, 0, 0, 0.14)"
   obsidian-ink: "#09090B"
   slate-secondary: "#57534E"
   muted-stone: "#78716C"
@@ -118,9 +118,13 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Audited Ledger Console"**
+**Creative North Star: "Apple Fluid Audited Console"**
 
-Antarmuka ini dirancang dalam mode **Operate** untuk konsultan, staf operasional kantor (30 orang), dan penguji teknis dalam ruang rapat wawancara. Alih-alih meniru estetika klise chatbot AI generik (gradien ungu gelap, pendaran neon, kartu kaca transparan), sistem ini mengambil disiplin buku besar audit dan lembar regulasi modern: permukaan kertas terang yang tenang, garis batas satu piksel yang presisi, angka tabular yang sejajar lurus, serta sinyal status hukum/keamanan yang tidak mungkin disalahartikan.
+Antarmuka ini memadukan kejelasan **buku besar audit** dengan prinsip **Apple Designing Fluid Interfaces** (*Response, Interruptibility, Translucent Materials, Optical Typography, & Restraint*):
+- **Translucent Floating Chrome:** Toolbar atas (`52px`) dan sidebar menggunakan material kaca tembus cahaya (`backdrop-filter: blur(20px) saturate(180%)`) dengan tepi spekular halus, sementara konten menggulir mulus di bawahnya.
+- **Critically Damped Springs (`damping 1.0`, `bounce 0`, `response 0.35s`):** Transisi tab segmented control, panel kutipan yang mengembang, dan *drawer* mobile menggunakan pegas yang dapat diinterupsi kapan saja (*interruptible*), dengan umpan balik *pointer-down* instan (`scale(0.97)` dalam `100ms`).
+- **1:1 Direct Manipulation & Rubber-Banding:** *Drawer* navigasi mobile mendukung geser jari/pointer 1:1 (`setPointerCapture`), proyeksi momentum (`project(v, 0.998)`), dan *rubber-banding* di batas tepi.
+- **Aksesibilitas Tiga Sinyal:** Mendukung `prefers-reduced-motion`, `prefers-reduced-transparency`, dan `prefers-contrast: more` secara penuh.
 
 Setiap layar mengutamakan keterbacaan instan di proyektor ruang rapat maupun layar *screen-share*. Ketika dokumen sudah dicabut (`D01`), mengandung komentar injeksi yang disanitasi (`D04`), ditolak `401 Unauthorized`, atau sedang di-retry akibat `503`, status tersebut langsung berbicara melalui kontras warna semantik, label eksplisit, dan ikon garis yang konsisten tanpa efek dekoratif berlebihan.
 

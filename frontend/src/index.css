@@ -49,38 +49,34 @@
 }
 
 :root {
-  --bg-warm-paper: #fafaf9;
-  --bg-pure-sheet: #ffffff;
-  --bg-stone-panel: #f5f5f4;
-  --border-ledger: #e7e5e4;
-  --border-ledger-strong: #d6d3d1;
-  --text-obsidian: #09090b;
-  --text-slate: #57534e;
-  --text-muted-stone: #78716c;
+  --apple-canvas: #f5f5f7;
+  --apple-sheet: #ffffff;
+  --apple-grouped: #f2f2f7;
+  --apple-hairline: rgba(0, 0, 0, 0.08);
+  --apple-hairline-strong: rgba(0, 0, 0, 0.14);
+  --apple-ink: #1d1d1f;
+  --apple-secondary: #57534e;
+  --apple-tertiary: #6e6e73;
   --accent-teal: #0f766e;
   --accent-teal-hover: #115e59;
   --accent-teal-wash: #f0fdfa;
-  --accent-teal-border: #99f6e4;
-  --status-active-fg: #15803d;
-  --status-active-bg: #dcfce7;
-  --status-active-border: #86efac;
-  --status-review-fg: #b45309;
-  --status-review-bg: #fef3c7;
-  --status-review-border: #fcd34d;
-  --status-revoked-fg: #be123c;
-  --status-revoked-bg: #ffe4e6;
-  --status-revoked-border: #fda4af;
+  --chrome-bg: rgba(245, 245, 247, 0.72);
+  --chrome-sidebar-bg: rgba(242, 242, 247, 0.78);
+  --chrome-specular: rgba(255, 255, 255, 0.7);
 }
 
 @layer base {
   html,
   body {
-    background-color: var(--bg-warm-paper);
-    color: var(--text-obsidian);
+    background-color: var(--apple-canvas);
+    color: var(--apple-ink);
     font-family: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-size: 14px;
     line-height: 1.6;
+    font-optical-sizing: auto;
     caret-color: var(--accent-teal);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   code,
@@ -93,11 +89,99 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #d6d3d1 #f5f5f4;
+    scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
   }
 }
 
 .tabular-nums-ledger {
   font-family: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* Optical sizing & tracking by role (Apple WWDC Typography) */
+.apple-display {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.028em;
+}
+
+.apple-headline {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.018em;
+}
+
+.apple-caption {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+/* Translucent floating chrome layers (Apple Materials & Depth) */
+.apple-chrome-bar {
+  background: var(--chrome-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 -1px 0 var(--apple-hairline), 0 1px 0 var(--chrome-specular);
+}
+
+.apple-chrome-sidebar {
+  background: var(--chrome-sidebar-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-right: 1px solid var(--apple-hairline);
+}
+
+.apple-sheet {
+  background: var(--apple-sheet);
+  border-radius: 14px;
+  border: 1px solid var(--apple-hairline);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 8px 24px -6px rgba(0, 0, 0, 0.05);
+}
+
+/* Instant pointer-down press feedback (Apple §1: Response — kill latency) */
+.apple-pressable {
+  transition:
+    transform 100ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.apple-pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Apple Accessibility Tri-Signal Support (§14) */
+@media (prefers-reduced-motion: reduce) {
+  .apple-pressable:active:not(:disabled) {
+    transform: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .apple-chrome-bar,
+  .apple-chrome-sidebar {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --apple-hairline: rgba(0, 0, 0, 0.28);
+    --apple-hairline-strong: rgba(0, 0, 0, 0.45);
+  }
+  .apple-sheet {
+    border-color: rgba(0, 0, 0, 0.28);
+    box-shadow: none;
+  }
 }

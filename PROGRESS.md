@@ -1,7 +1,7 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-17T23:40:00+08:00
-- **Current Objective:** All 13 features (`F01`–`F13`) are `passing`. Submission package is complete; remaining work is the user's own review and sending the email to `hrd@tata.id` before 20 Dec 2026 23:59 WIB.
+- **Last Updated:** 2026-12-18T18:48:00+08:00
+- **Current Objective:** All 13 features (`F01`–`F13`) are `passing`; UI overhauled with `apple-design` Fluid Interfaces (translucent chrome, critically damped springs, 1:1 pointer-draggable mobile drawer, optical typography, 0% CDN).
 
 ## Current State
 - **Last commit:** pending F13 commit on top of `772f878`

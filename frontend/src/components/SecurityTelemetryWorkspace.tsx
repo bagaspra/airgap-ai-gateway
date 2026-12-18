@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { motion } from "motion/react";
 import {
   api,
   type SecurityProbeResponse,
   type TelemetryResponse,
 } from "@/lib/api";
+import { SPRING_CRITICALLY_DAMPED } from "@/lib/physics";
 import { Button, Sheet, StatusChip } from "@/components/ui/primitives";
 import {
   IconActivity,
@@ -56,17 +58,15 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#09090B]">
-            Keamanan Gateway &amp; Telemetri
-          </h1>
-          <p className="mt-1 text-sm text-[#57534E]">
+          <h1 className="apple-display text-[#1D1D1F]">Keamanan Gateway &amp; Telemetri</h1>
+          <p className="mt-1.5 text-sm text-[#57534E]">
             Verifikasi penolakan <code className="text-xs">401</code> sisi server tanpa pernah
             membocorkan kunci <code className="text-xs">app_dokumen</code> ke browser, serta pantau
             memori dan latensi inferensi lokal.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="secondary"
             type="button"
@@ -85,7 +85,7 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
 
       {probeError && (
         <div
-          className="rounded-[6px] border border-[#FDA4AF] bg-[#FFE4E6] px-4 py-2.5 text-sm text-[#BE123C]"
+          className="rounded-[10px] border border-[#FDA4AF] bg-[#FFE4E6]/80 px-4 py-2.5 text-sm text-[#BE123C]"
           role="alert"
         >
           {probeError}
@@ -95,12 +95,10 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Server-side 401/200 Probe */}
         <Sheet className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#E7E5E4] px-5 py-3">
+          <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-3.5">
             <div className="flex items-center gap-2">
               <IconShieldCheck className="h-4 w-4 text-[#0F766E]" />
-              <h2 className="text-[15px] font-semibold text-[#09090B]">
-                Probe Autentikasi Gateway (:8000)
-              </h2>
+              <h2 className="apple-headline text-[#1D1D1F]">Probe Autentikasi Gateway (:8000)</h2>
             </div>
             {probeResult && (
               <StatusChip tone={probeResult.all_passed ? "active" : "revoked"}>
@@ -109,7 +107,7 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
             )}
           </div>
 
-          <div className="divide-y divide-[#E7E5E4]">
+          <div className="divide-y divide-black/[0.06]">
             {probeResult ? (
               [
                 {
@@ -128,10 +126,16 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
                   expected: 200,
                 },
               ].map(({ label, item, expected }) => (
-                <div key={label} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                <motion.div
+                  key={label}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={SPRING_CRITICALLY_DAMPED}
+                  className="flex items-center justify-between gap-3 px-5 py-3.5"
+                >
                   <div>
-                    <div className="text-sm font-medium text-[#09090B]">{label}</div>
-                    <div className="text-xs tabular-nums-ledger text-[#78716C]">
+                    <div className="text-sm font-medium text-[#1D1D1F]">{label}</div>
+                    <div className="apple-caption tabular-nums-ledger text-[#6E6E73]">
                       {item.endpoint} · target HTTP {expected} ·{" "}
                       {item.latency_ms !== null ? `${item.latency_ms} ms` : "-"}
                     </div>
@@ -150,10 +154,10 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
                   >
                     HTTP {item.status_code ?? "-"}
                   </StatusChip>
-                </div>
+                </motion.div>
               ))
             ) : (
-              <div className="px-5 py-6 text-sm text-[#78716C]">
+              <div className="px-5 py-6 text-sm text-[#6E6E73]">
                 Klik &ldquo;Uji Akses Gateway (401 / 200)&rdquo; untuk mengeksekusi probe langsung
                 dari backend <code className="text-xs">:8001</code> ke{" "}
                 <code className="text-xs">:8000</code>.
@@ -164,58 +168,58 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
 
         {/* Live Telemetry & Footprint */}
         <Sheet className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#E7E5E4] px-5 py-3">
+          <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-3.5">
             <div className="flex items-center gap-2">
               <IconActivity className="h-4 w-4 text-[#0F766E]" />
-              <h2 className="text-[15px] font-semibold text-[#09090B]">
+              <h2 className="apple-headline text-[#1D1D1F]">
                 Footprint &amp; Kecepatan Inferensi Lokal
               </h2>
             </div>
-            <span className="text-xs tabular-nums-ledger text-[#57534E]">
+            <span className="apple-caption tabular-nums-ledger text-[#57534E]">
               :8081 Chat + :8082 Embed
             </span>
           </div>
 
-          <div className="divide-y divide-[#E7E5E4]">
-            <div className="grid grid-cols-2 divide-x divide-[#E7E5E4]">
-              <div className="px-5 py-3.5">
-                <div className="text-xs text-[#57534E]">RSS Chat (Qwen3-4B)</div>
-                <div className="mt-1 text-lg font-semibold tabular-nums-ledger text-[#09090B]">
+          <div className="divide-y divide-black/[0.06]">
+            <div className="grid grid-cols-2 divide-x divide-black/[0.06]">
+              <div className="px-5 py-4">
+                <div className="apple-caption text-[#57534E]">RSS Chat (Qwen3-4B)</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums-ledger text-[#1D1D1F]">
                   {chatProc?.rss_mb != null ? `${chatProc.rss_mb.toFixed(1)} MB` : "-"}
                 </div>
-                <div className="text-xs tabular-nums-ledger text-[#78716C]">
+                <div className="apple-caption tabular-nums-ledger text-[#6E6E73]">
                   ctx/slot: {chatProc?.ctx_size_per_slot ?? "-"}
                 </div>
               </div>
-              <div className="px-5 py-3.5">
-                <div className="text-xs text-[#57534E]">RSS Embed (bge-m3)</div>
-                <div className="mt-1 text-lg font-semibold tabular-nums-ledger text-[#09090B]">
+              <div className="px-5 py-4">
+                <div className="apple-caption text-[#57534E]">RSS Embed (bge-m3)</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums-ledger text-[#1D1D1F]">
                   {embedProc?.rss_mb != null ? `${embedProc.rss_mb.toFixed(1)} MB` : "-"}
                 </div>
-                <div className="text-xs tabular-nums-ledger text-[#78716C]">
+                <div className="apple-caption tabular-nums-ledger text-[#6E6E73]">
                   PID: {embedProc?.pid ?? "-"}
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 divide-x divide-[#E7E5E4]">
-              <div className="px-4 py-3">
-                <div className="text-xs text-[#57534E]">Last TTFT</div>
-                <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#09090B]">
+            <div className="grid grid-cols-3 divide-x divide-black/[0.06]">
+              <div className="px-4 py-3.5">
+                <div className="apple-caption text-[#57534E]">Last TTFT</div>
+                <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#1D1D1F]">
                   {timings?.last_ttft_ms != null ? `${timings.last_ttft_ms.toFixed(1)} ms` : "-"}
                 </div>
               </div>
-              <div className="px-4 py-3">
-                <div className="text-xs text-[#57534E]">Gen Speed</div>
-                <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#09090B]">
+              <div className="px-4 py-3.5">
+                <div className="apple-caption text-[#57534E]">Gen Speed</div>
+                <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#1D1D1F]">
                   {timings?.last_predicted_per_second != null
                     ? `${timings.last_predicted_per_second.toFixed(2)} tok/s`
                     : "-"}
                 </div>
               </div>
-              <div className="px-4 py-3">
-                <div className="text-xs text-[#57534E]">Latency p50 / p95</div>
-                <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#09090B]">
+              <div className="px-4 py-3.5">
+                <div className="apple-caption text-[#57534E]">Latency p50 / p95</div>
+                <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#1D1D1F]">
                   {timings?.p50_ms != null ? `${timings.p50_ms.toFixed(0)}` : "-"} /{" "}
                   {timings?.p95_ms != null ? `${timings.p95_ms.toFixed(0)} ms` : "-"}
                 </div>
@@ -227,17 +231,17 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
 
       {/* Prompt-Free Audit Log Tail */}
       <Sheet className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#E7E5E4] px-5 py-3">
-          <h2 className="text-[15px] font-semibold text-[#09090B]">
+        <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-3.5">
+          <h2 className="apple-headline text-[#1D1D1F]">
             Audit Log Gateway (Tanpa Isi Prompt/Respons)
           </h2>
-          <span className="text-xs tabular-nums-ledger text-[#57534E]">
+          <span className="apple-caption tabular-nums-ledger text-[#57534E]">
             logs/gateway_audit.jsonl (20 entri terakhir)
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
-            <thead className="border-b border-[#E7E5E4] bg-[#F5F5F4] text-xs font-medium text-[#57534E]">
+            <thead className="border-b border-black/[0.06] bg-[#F5F5F7]/70 apple-caption font-medium text-[#57534E]">
               <tr>
                 <th className="px-4 py-2.5">Waktu (UTC)</th>
                 <th className="px-4 py-2.5">Aplikasi</th>
@@ -246,42 +250,48 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
                 <th className="px-4 py-2.5 text-right">Latensi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E7E5E4]">
+            <tbody className="divide-y divide-black/[0.06]">
               {(telemetry?.audit_log_tail ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-5 text-sm text-[#78716C]">
+                  <td colSpan={5} className="px-4 py-5 text-sm text-[#6E6E73]">
                     Belum ada entri audit log yang tercatat.
                   </td>
                 </tr>
               ) : (
-                (telemetry?.audit_log_tail ?? []).slice().reverse().map((entry, idx) => {
-                  const statusNum = entry.status ?? 0;
-                  const tone =
-                    statusNum >= 200 && statusNum < 300
-                      ? "active"
-                      : statusNum === 401 || statusNum >= 500
-                        ? "revoked"
-                        : "review";
-                  return (
-                    <tr key={`${entry.timestamp ?? idx}-${idx}`} className="hover:bg-[#FAFAF9]">
-                      <td className="px-4 py-2 text-xs tabular-nums-ledger text-[#57534E]">
-                        {entry.timestamp ?? "-"}
-                      </td>
-                      <td className="px-4 py-2 text-xs tabular-nums-ledger text-[#09090B]">
-                        {entry.app ?? "anonim"}
-                      </td>
-                      <td className="px-4 py-2 text-xs tabular-nums-ledger text-[#57534E]">
-                        {entry.endpoint ?? "-"}
-                      </td>
-                      <td className="px-4 py-2">
-                        <StatusChip tone={tone}>{statusNum}</StatusChip>
-                      </td>
-                      <td className="px-4 py-2 text-right text-xs tabular-nums-ledger text-[#57534E]">
-                        {entry.latency_ms != null ? `${entry.latency_ms.toFixed(1)} ms` : "-"}
-                      </td>
-                    </tr>
-                  );
-                })
+                (telemetry?.audit_log_tail ?? [])
+                  .slice()
+                  .reverse()
+                  .map((entry, idx) => {
+                    const statusNum = entry.status ?? 0;
+                    const tone =
+                      statusNum >= 200 && statusNum < 300
+                        ? "active"
+                        : statusNum === 401 || statusNum >= 500
+                          ? "revoked"
+                          : "review";
+                    return (
+                      <tr
+                        key={`${entry.timestamp ?? idx}-${idx}`}
+                        className="transition-colors hover:bg-[#F5F5F7]/50"
+                      >
+                        <td className="px-4 py-2.5 apple-caption tabular-nums-ledger text-[#57534E]">
+                          {entry.timestamp ?? "-"}
+                        </td>
+                        <td className="px-4 py-2.5 apple-caption tabular-nums-ledger text-[#1D1D1F]">
+                          {entry.app ?? "anonim"}
+                        </td>
+                        <td className="px-4 py-2.5 apple-caption tabular-nums-ledger text-[#57534E]">
+                          {entry.endpoint ?? "-"}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <StatusChip tone={tone}>{statusNum}</StatusChip>
+                        </td>
+                        <td className="px-4 py-2.5 text-right apple-caption tabular-nums-ledger text-[#57534E]">
+                          {entry.latency_ms != null ? `${entry.latency_ms.toFixed(1)} ms` : "-"}
+                        </td>
+                      </tr>
+                    );
+                  })
               )}
             </tbody>
           </table>
