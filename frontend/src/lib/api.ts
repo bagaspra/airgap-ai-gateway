@@ -169,6 +169,13 @@ export interface TelemetryResponse {
   }[];
 }
 
+export interface AskStageEvent {
+  stage: string;
+  label: string;
+  status: "running" | "done" | "skipped";
+  elapsed_ms?: number;
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
@@ -197,6 +204,71 @@ export const api = {
         include_review: includeReview,
       }),
     }),
+  askStream: async (
+    question: string,
+    asOf: string | null,
+    includeReview: boolean,
+    onStage: (evt: AskStageEvent) => void
+  ): Promise<AskResponse> => {
+    const resp = await fetch("/api/ask/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question,
+        as_of: asOf || null,
+        include_review: includeReview,
+      }),
+    });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const errBody = (await resp.json()) as { detail?: string };
+        if (errBody?.detail) detail = errBody.detail;
+      } catch {
+        // ignore non-JSON error bodies
+      }
+      throw new Error(detail);
+    }
+    if (!resp.body) {
+      throw new Error("Streaming response body tidak tersedia.");
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finalResponse: AskResponse | null = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() ?? "";
+      for (const block of blocks) {
+        let evtName = "message";
+        const dataLines: string[] = [];
+        for (const line of block.split(/\r?\n/)) {
+          if (line.startsWith("event:")) {
+            evtName = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (dataLines.length === 0) continue;
+        const parsed = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+        if (evtName === "stage") {
+          onStage(parsed as unknown as AskStageEvent);
+        } else if (evtName === "final" && parsed.response) {
+          finalResponse = parsed.response as AskResponse;
+        }
+      }
+    }
+
+    if (!finalResponse) {
+      throw new Error("Stream selesai tanpa event final.");
+    }
+    return finalResponse;
+  },
   governance: () => fetchJson<GovernanceResponse>("/api/governance"),
   reindex: () => fetchJson<ReindexResponse>("/api/reindex", { method: "POST" }),
   indicators: () => fetchJson<IndicatorsResponse>("/api/indicators"),

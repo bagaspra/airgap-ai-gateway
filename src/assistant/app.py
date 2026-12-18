@@ -17,6 +17,7 @@ import json
 import re
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -25,7 +26,7 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -383,8 +384,8 @@ def create_assistant_app(
                         content={"detail": "Content-Type harus application/json."},
                     )
 
-            # 3. Rate limiting on heavy compute endpoints (/api/ask, /api/reindex)
-            if path in {"/api/ask", "/api/reindex"} and request.method == "POST":
+            # 3. Rate limiting on heavy compute endpoints (/api/ask, /api/ask/stream, /api/reindex)
+            if path in {"/api/ask", "/api/ask/stream", "/api/reindex"} and request.method == "POST":
                 client_ip = request.client.host if request.client else "unknown"
                 allowed, retry_after = ask_rate_limiter.allow(f"{client_ip}:{path}")
                 if not allowed:
@@ -478,6 +479,201 @@ def create_assistant_app(
             ],
             "indicators": [],
         }
+
+    @app.post("/api/ask/stream")
+    def api_ask_stream(req: AskRequest) -> StreamingResponse:
+        """Stream ordered pipeline stage progress via SSE; commit answer ONLY after guard.py (F16)."""
+
+        def _sse(event: str, payload: dict[str, Any]) -> str:
+            return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        def _generate() -> Iterator[str]:
+            t_gov0 = time.perf_counter()
+            intent = detect_indicator_intent(req.question)
+            if intent.matched:
+                gov_ms = round((time.perf_counter() - t_gov0) * 1000.0, 2)
+                yield _sse(
+                    "stage",
+                    {
+                        "stage": "governance_filter",
+                        "label": "Deteksi rute deterministik indikator",
+                        "status": "done",
+                        "elapsed_ms": gov_ms,
+                    },
+                )
+                t_calc0 = time.perf_counter()
+                calc_payload = _build_calculator_response(
+                    intent.codes,
+                    csv_path=_csv_path,
+                    rules_path=_rules_path,
+                )
+                calc_ms = round((time.perf_counter() - t_calc0) * 1000.0, 2)
+                yield _sse(
+                    "stage",
+                    {
+                        "stage": "calculator_route",
+                        "label": "Perhitungan Decimal indikator.csv (LLM=0)",
+                        "status": "done",
+                        "elapsed_ms": calc_ms,
+                    },
+                )
+                yield _sse(
+                    "stage",
+                    {
+                        "stage": "citation_number_guard",
+                        "label": "Validasi deterministik selesai",
+                        "status": "done",
+                        "elapsed_ms": 0.0,
+                    },
+                )
+                yield _sse("final", {"response": calc_payload})
+                return
+
+            yield _sse(
+                "stage",
+                {
+                    "stage": "governance_filter",
+                    "label": "Menyiapkan indeks & filter governance",
+                    "status": "running",
+                },
+            )
+            emb = _get_embed_client()
+            chat = _get_chat_client()
+            idx = _ensure_index(rebuild=False)
+            thresholds = _get_thresholds()
+            gov_ms = round((time.perf_counter() - t_gov0) * 1000.0, 2)
+            yield _sse(
+                "stage",
+                {
+                    "stage": "governance_filter",
+                    "label": "Filter governance & indeks siap",
+                    "status": "done",
+                    "elapsed_ms": gov_ms,
+                },
+            )
+
+            t_ret0 = time.perf_counter()
+            yield _sse(
+                "stage",
+                {
+                    "stage": "hybrid_retrieval",
+                    "label": "Pencarian hybrid BM25 + bge-m3",
+                    "status": "running",
+                },
+            )
+            retrieval = idx.search(
+                req.question,
+                embed_client=emb,
+                thresholds=thresholds,
+                as_of=req.as_of,
+                include_review=req.include_review,
+            )
+            ret_ms = round((time.perf_counter() - t_ret0) * 1000.0, 2)
+            yield _sse(
+                "stage",
+                {
+                    "stage": "hybrid_retrieval",
+                    "label": f"Kandidat diambil ({len(retrieval.results)} potongan)",
+                    "status": "done",
+                    "elapsed_ms": ret_ms,
+                },
+            )
+
+            t_gen0 = time.perf_counter()
+            if retrieval.passed_gate and retrieval.results:
+                yield _sse(
+                    "stage",
+                    {
+                        "stage": "llm_generation",
+                        "label": "Menyusun jawaban terstruktur (:8000)",
+                        "status": "running",
+                    },
+                )
+            else:
+                yield _sse(
+                    "stage",
+                    {
+                        "stage": "llm_generation",
+                        "label": "Lewati LLM (di bawah ambang relevansi)",
+                        "status": "skipped",
+                        "elapsed_ms": 0.0,
+                    },
+                )
+
+            answer = answer_from_retrieval(req.question, retrieval, chat_client=chat)
+            gen_ms = round((time.perf_counter() - t_gen0) * 1000.0, 2)
+            if answer.llm_called:
+                yield _sse(
+                    "stage",
+                    {
+                        "stage": "llm_generation",
+                        "label": "Draf jawaban diterima dari Gateway",
+                        "status": "done",
+                        "elapsed_ms": gen_ms,
+                    },
+                )
+
+            yield _sse(
+                "stage",
+                {
+                    "stage": "citation_number_guard",
+                    "label": f"Validasi sitasi & angka ({answer.guard_action})",
+                    "status": "done",
+                    "elapsed_ms": 0.0,
+                },
+            )
+
+            final_payload = {
+                "tahu": answer.tahu,
+                "route": "rag",
+                "jawaban": answer.jawaban,
+                "sources": [
+                    {
+                        "doc_id": s.doc_id,
+                        "file_name": s.file_name,
+                        "status": s.status,
+                        "status_label": s.status_label,
+                        "dicabut_oleh": s.dicabut_oleh,
+                    }
+                    for s in answer.sources
+                ],
+                "llm_called": answer.llm_called,
+                "guard_action": answer.guard_action,
+                "as_of_used": req.as_of.isoformat() if req.as_of else date.today().isoformat(),
+                "include_review_used": req.include_review,
+                "retrieval_gate": {
+                    "passed": retrieval.passed_gate,
+                    "tau_dense": retrieval.tau_dense,
+                    "tau_bm25": retrieval.tau_bm25,
+                    "top_dense_score": retrieval.top_raw_cosine,
+                    "top_bm25_score": retrieval.top_raw_bm25,
+                    "top_raw_doc_id": retrieval.top_raw_doc_id,
+                },
+                "retrieved_chunks": [
+                    {
+                        "chunk_id": item.chunk.chunk_id,
+                        "doc_id": item.chunk.doc_id,
+                        "file_name": item.chunk.file_name,
+                        "status": item.chunk.status,
+                        "status_label": item.chunk.status_label,
+                        "line_start": item.chunk.line_start,
+                        "line_end": item.chunk.line_end,
+                        "text": item.chunk.text,
+                        "dense_score": item.cosine_score,
+                        "bm25_score": item.bm25_score,
+                        "rrf_score": item.rrf_score,
+                    }
+                    for item in retrieval.results
+                ],
+                "indicators": [],
+            }
+            yield _sse("final", {"response": final_payload})
+
+        return StreamingResponse(
+            _generate(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/governance")
     def api_governance() -> dict[str, Any]:

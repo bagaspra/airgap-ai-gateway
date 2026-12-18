@@ -419,13 +419,13 @@
       "name": "Stage-Progress Guarded SSE (:8001 <-> UI)",
       "description": "Add POST /api/ask/stream on :8001 emitting real-time pipeline stage SSE events (governance_filter -> hybrid_retrieval -> llm_generation / calculator_route -> citation_number_guard -> final) and bind AssistantWorkspace.tsx to display live stage timings while NEVER streaming raw unvalidated JSON tokens or unverified numbers before guard.py completes. Keep POST /api/ask intact.",
       "behavior": "UI renders live per-stage progress and elapsed ms over SSE; answer text and citations appear only in the final guard.py-verified event (or 'tidak tahu' on rejection, with zero draft retraction flash); non-streaming POST /api/ask continues to serve CLI and evaluation callers.",
-      "state": "not_started",
+      "state": "passing",
       "dependencies": [
         "F10",
         "F11",
         "F14"
       ],
-      "evidence": "",
+      "evidence": "All layers passed at 2026-12-18T14:35:14Z on working tree on top of 5d16bc0 (uncommitted feature changes)",
       "layers": [
         {
           "label": "Layer 1: Frontend Build, Lint & Architecture",

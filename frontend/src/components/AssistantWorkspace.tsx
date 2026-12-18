@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { api, type AskResponse, type GovernanceResponse } from "@/lib/api";
+import {
+  api,
+  type AskResponse,
+  type AskStageEvent,
+  type GovernanceResponse,
+} from "@/lib/api";
 import { SPRING_CRITICALLY_DAMPED, SPRING_SNAPPY } from "@/lib/physics";
 import { Button, Sheet, StatusChip } from "@/components/ui/primitives";
 import {
@@ -47,6 +52,7 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
   const [askError, setAskError] = useState<string | null>(null);
   const [reindexNote, setReindexNote] = useState<string | null>(null);
   const [answer, setAnswer] = useState<AskResponse | null>(null);
+  const [stageEvents, setStageEvents] = useState<AskStageEvent[]>([]);
   const [expandedChunkId, setExpandedChunkId] = useState<string | null>(null);
 
   async function handleAsk(e?: React.FormEvent) {
@@ -57,9 +63,20 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
       return;
     }
     setAskError(null);
+    setStageEvents([]);
     setLoadingAsk(true);
     try {
-      const res = await api.ask(clean, asOf.trim() || null, includeReview);
+      const res = await api.askStream(clean, asOf.trim() || null, includeReview, (evt) => {
+        setStageEvents((prev) => {
+          const idx = prev.findIndex((p) => p.stage === evt.stage);
+          if (idx >= 0) {
+            const copy = [...prev];
+            copy[idx] = evt;
+            return copy;
+          }
+          return [...prev, evt];
+        });
+      });
       setAnswer(res);
       setExpandedChunkId(res.retrieved_chunks[0]?.chunk_id ?? null);
     } catch (err) {
@@ -187,7 +204,29 @@ export function AssistantWorkspace({ governance, onRefreshGovernance }: Props) {
               </div>
 
               {/* Answer Display inside same grouped Sheet */}
-              <div className="p-5">
+              <div className="p-5 space-y-3">
+                {stageEvents.length > 0 && (
+                  <div
+                    aria-label="Tahapan pemrosesan"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {stageEvents.map((st) => (
+                      <span
+                        key={st.stage}
+                        className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2 py-0.5 apple-caption tabular-nums-ledger ${
+                          st.status === "done"
+                            ? "border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]"
+                            : st.status === "skipped"
+                              ? "border-black/[0.08] bg-[#F2F2F7] text-[#6E6E73]"
+                              : "border-[#FCD34D] bg-[#FEF3C7]/80 text-[#B45309]"
+                        }`}
+                      >
+                        <span>{st.label}</span>
+                        {st.elapsed_ms != null && <span>({st.elapsed_ms.toFixed(0)} ms)</span>}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <AnimatePresence mode="wait">
                   {loadingAsk ? (
                     <motion.div

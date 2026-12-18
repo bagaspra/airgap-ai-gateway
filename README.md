@@ -115,7 +115,7 @@ Saya siap menjelaskan setiap bagian saat wawancara.
 - **Kecepatan & skala:** 2 slot paralel; permintaan ke-3 dan seterusnya antre (`429` jika antrean penuh). Belum diuji beban untuk 30 pengguna bersamaan.
 - **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh, walaupun arsipnya sudah terpin di `config/assets.yaml`).
 - **Keamanan lanjutan:** belum ada TLS, login per pengguna di UI `:8001`, atau rotasi kunci otomatis; semua port hanya `127.0.0.1`.
-- **UI:** jawaban belum streaming; ketiga ruang kerja konsol dan navigasi mobile sudah diuji otomatis memakai Playwright (Chromium headless) dengan intersepsi jaringan ketat (`0` request non-loopback dan `0` error konsol).
+- **UI:** alur tanya-jawab memakai stage-progress guarded SSE (`POST /api/ask/stream`) yang menampilkan progres dan durasi tiap tahapan tanpa membocorkan draf JSON mentah sebelum `guard.py` selesai; ketiga ruang kerja konsol dan navigasi mobile sudah diuji otomatis memakai Playwright (Chromium headless) dengan intersepsi jaringan ketat (`0` request non-loopback dan `0` error konsol).
 - **Ketersediaan:** satu mesin, tanpa cadangan atau pemantauan alarm.
 
 ## Struktur repositori
