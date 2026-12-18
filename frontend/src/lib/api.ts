@@ -145,13 +145,17 @@ export interface TelemetryResponse {
         ctx_size_per_slot?: number | null;
       }
     >;
-    timings?: {
+    metrics?: {
       last_ttft_ms?: number | null;
+      avg_ttft_ms?: number | null;
       last_predicted_per_second?: number | null;
+      avg_predicted_per_second?: number | null;
       last_prompt_per_second?: number | null;
-      p50_ms?: number | null;
-      p95_ms?: number | null;
+      latency_p50_ms?: number | null;
+      latency_p95_ms?: number | null;
       total_requests?: number;
+      status_401_count?: number;
+      status_429_count?: number;
     };
   } | null;
   mock_api: { ok: boolean; stored_count: number | null; error?: string };

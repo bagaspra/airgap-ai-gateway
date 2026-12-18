@@ -177,11 +177,15 @@ class AppSettings(BaseSettings):
     gateway_rate_limit_rpm: int = Field(default=30, ge=1)
     gateway_upstream_timeout_sec: float = Field(default=120.0, gt=0)
     gateway_default_max_tokens: int = Field(default=1024, ge=16)
+    gateway_telemetry_apps: str = "app_dokumen,admin,ops"
+    gateway_auth_fail_rpm: int = Field(default=60, ge=1)
 
     assistant_host: str = "127.0.0.1"
     assistant_port: int = Field(default=8001, ge=1024, le=65535)
     gateway_base_url: str = "http://127.0.0.1:8000"
     app_dokumen_api_key: str = ""
+    assistant_api_token: str = ""
+    assistant_rate_limit_rpm: int = Field(default=60, ge=1)
 
     mock_api_base_url: str = "http://127.0.0.1:8099"
 

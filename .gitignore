@@ -5,6 +5,7 @@ models/
 # Runtime databases, local indices, and audit logs
 var/
 logs/
+graphify-out/
 
 # Python environments & caches
 .venv/

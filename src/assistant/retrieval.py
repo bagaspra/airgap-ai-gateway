@@ -579,7 +579,7 @@ class PersistentHybridIndex:
         embed_client: EmbeddingClient,
         top_k: int = 4,
         as_of: date | None = None,
-        include_review: bool = True,
+        include_review: bool = False,
         thresholds: ThresholdConfig | None = None,
         rrf_k: int = DEFAULT_RRF_K,
     ) -> RetrievalOutcome:

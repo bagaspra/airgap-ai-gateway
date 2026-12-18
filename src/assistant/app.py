@@ -12,16 +12,19 @@ Architectural invariants:
 
 from __future__ import annotations
 
+import hmac
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -43,6 +46,7 @@ from src.assistant.retrieval import (
     load_calibrated_thresholds,
 )
 from src.common.config import AppSettings, get_project_root, load_app_settings
+from src.common.logging_utils import read_jsonl_tail_lines
 
 _INDICATOR_CODE_RE = re.compile(r"\b(I[1-5])\b", re.IGNORECASE)
 _CALC_INTENT_KEYWORDS = (
@@ -186,11 +190,9 @@ def _build_calculator_response(
 
 
 def _read_jsonl_tail(path: Path, limit: int = 20) -> list[dict[str, Any]]:
-    if not path.is_file():
-        return []
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    lines = read_jsonl_tail_lines(path, max_lines=limit)
     entries: list[dict[str, Any]] = []
-    for raw in lines[-limit:]:
+    for raw in lines:
         raw = raw.strip()
         if not raw:
             continue
@@ -201,6 +203,35 @@ def _read_jsonl_tail(path: Path, limit: int = 20) -> list[dict[str, Any]]:
         except ValueError:
             continue
     return entries
+
+
+class _AssistantRateLimiter:
+    """Lightweight per-IP token bucket for `:8001` without importing `src.gateway` (ARCH-002)."""
+
+    def __init__(self, requests_per_minute: int) -> None:
+        self.capacity = float(max(1, requests_per_minute))
+        self.refill_per_sec = self.capacity / 60.0
+        self._lock = threading.Lock()
+        self._buckets: dict[str, tuple[float, float]] = {}
+
+    def allow(self, key: str) -> tuple[bool, int]:
+        now = time.monotonic()
+        with self._lock:
+            tokens, last = self._buckets.get(key, (self.capacity, now))
+            tokens = min(self.capacity, tokens + max(0.0, now - last) * self.refill_per_sec)
+            if tokens < 1.0:
+                self._buckets[key] = (tokens, now)
+                wait_sec = max(1, int((1.0 - tokens) / self.refill_per_sec) + 1)
+                return False, wait_sec
+            self._buckets[key] = (tokens - 1.0, now)
+            return True, 0
+
+
+_CSRF_SIMPLE_CONTENT_TYPES = (
+    "application/x-www-form-urlencoded",
+    "multipart/form-data",
+    "text/plain",
+)
 
 
 class AskRequest(BaseModel):
@@ -299,8 +330,70 @@ def create_assistant_app(
         version="1.0.0",
         docs_url=None,
         redoc_url=None,
-        openapi_url="/openapi.json",
+        openapi_url=None,
     )
+    allowed_origins = {
+        f"http://127.0.0.1:{cfg.assistant_port}",
+        f"http://localhost:{cfg.assistant_port}",
+        "http://testserver",
+    }
+    assistant_token = cfg.assistant_api_token.strip()
+    ask_rate_limiter = _AssistantRateLimiter(cfg.assistant_rate_limit_rpm)
+
+    @app.middleware("http")
+    async def security_guard_middleware(request: Request, call_next: Any) -> Any:
+        path = request.url.path
+        if path.startswith("/api/"):
+            # 1. Optional server-configured Assistant API token check (BUG-01)
+            if assistant_token:
+                supplied = (request.headers.get("x-assistant-token") or "").strip()
+                if not supplied:
+                    auth_hdr = (request.headers.get("authorization") or "").strip()
+                    scheme, _, tok = auth_hdr.partition(" ")
+                    if scheme.lower() == "bearer":
+                        supplied = tok.strip()
+                if not supplied or not hmac.compare_digest(supplied, assistant_token):
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Autentikasi asisten diperlukan."},
+                    )
+
+            # 2. CSRF protection for state-changing POST/PUT/DELETE requests (BUG-01)
+            if request.method in {"POST", "PUT", "DELETE", "PATCH"}:
+                sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+                if sec_fetch_site == "cross-site":
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Permintaan lintas-origin ditolak (CSRF)."},
+                    )
+                origin = (request.headers.get("origin") or "").strip()
+                if origin:
+                    parsed = urlparse(origin)
+                    norm_origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+                    if norm_origin not in allowed_origins:
+                        return JSONResponse(
+                            status_code=403,
+                            content={"detail": "Origin tidak diizinkan (CSRF)."},
+                        )
+                content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+                if content_type in _CSRF_SIMPLE_CONTENT_TYPES:
+                    return JSONResponse(
+                        status_code=415,
+                        content={"detail": "Content-Type harus application/json."},
+                    )
+
+            # 3. Rate limiting on heavy compute endpoints (/api/ask, /api/reindex)
+            if path in {"/api/ask", "/api/reindex"} and request.method == "POST":
+                client_ip = request.client.host if request.client else "unknown"
+                allowed, retry_after = ask_rate_limiter.allow(f"{client_ip}:{path}")
+                if not allowed:
+                    return JSONResponse(
+                        status_code=429,
+                        headers={"Retry-After": str(retry_after)},
+                        content={"detail": "Terlalu banyak permintaan; coba lagi sebentar."},
+                    )
+
+        return await call_next(request)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -457,10 +550,9 @@ def create_assistant_app(
 
     @app.get("/api/indicators")
     def api_indicators() -> dict[str, Any]:
+        # Strictly read-only HTTP GET (BUG-09): no disk writes or DB creation on GET
         report = calculate_indicators(csv_path=_csv_path, rules_path=_rules_path)
-        write_indicator_report(report, _report_path)
-        store = OutboxStore(_outbox_db)
-        rows = store.list_rows()
+        rows = OutboxStore(_outbox_db).list_rows() if _outbox_db.is_file() else []
         return {
             **report.to_report_dict(),
             "outbox": [r.to_dict() for r in rows],
@@ -470,14 +562,20 @@ def create_assistant_app(
     def api_outbox_sync(req: SyncRequest | None = None) -> dict[str, Any]:
         resume = req.resume if req is not None else False
         store = OutboxStore(_outbox_db)
+        active_periode: str | None = None
+        active_revisi: int | None = None
         if not resume:
             report = calculate_indicators(csv_path=_csv_path, rules_path=_rules_path)
             write_indicator_report(report, _report_path)
             store.enqueue_report(report)
+            active_periode = report.periode
+            active_revisi = report.revisi
 
         summary = sync_outbox(
             store,
             api_base_url=mock_url,
+            active_periode=active_periode,
+            active_revisi=active_revisi,
             http_client=mock_api_http_client,
         )
         return summary.to_dict()
@@ -514,7 +612,7 @@ def create_assistant_app(
         except httpx.HTTPError as exc:
             raise HTTPException(
                 status_code=502,
-                detail=f"Gateway tidak dapat dijangkau saat probe: {exc}",
+                detail="Gateway tidak dapat dijangkau saat probe.",
             ) from exc
         finally:
             if owns_client:
@@ -566,8 +664,8 @@ def create_assistant_app(
                     "status_code": rh.status_code,
                     "body": rh.json() if rh.status_code == 200 else None,
                 }
-            except (httpx.HTTPError, ValueError) as exc:
-                gateway_health = {"ok": False, "error": str(exc)}
+            except (httpx.HTTPError, ValueError):
+                gateway_health = {"ok": False, "error": "gateway_unreachable"}
 
             if api_key:
                 try:
@@ -584,8 +682,8 @@ def create_assistant_app(
                 rm = mock_client.get(f"{mock_url}/")
                 if rm.status_code == 200 and isinstance(rm.json(), list):
                     mock_api_status = {"ok": True, "stored_count": len(rm.json())}
-            except (httpx.HTTPError, ValueError) as exc:
-                mock_api_status = {"ok": False, "stored_count": None, "error": str(exc)}
+            except (httpx.HTTPError, ValueError):
+                mock_api_status = {"ok": False, "stored_count": None, "error": "mock_api_unreachable"}
         finally:
             if owns_gw:
                 gw_client.close()

@@ -10,6 +10,7 @@ from typing import Any
 import psutil
 
 from src.common.config import AppSettings
+from src.common.logging_utils import read_jsonl_tail_lines
 
 _INFERENCE_ENDPOINTS = frozenset({"/v1/chat/completions", "/v1/embeddings"})
 
@@ -70,7 +71,7 @@ def summarize_audit_metrics(audit_log_path: Path, max_lines: int = 1000) -> dict
             "last_prompt_per_second": None,
         }
 
-    lines = audit_log_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-max_lines:]
+    lines = read_jsonl_tail_lines(audit_log_path, max_lines=max_lines)
     latencies: list[float] = []
     ttfts: list[float] = []
     pred_speeds: list[float] = []

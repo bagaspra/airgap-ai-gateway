@@ -1,7 +1,7 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-18T18:48:00+08:00
-- **Current Objective:** All 13 features (`F01`–`F13`) are `passing`; UI overhauled with `apple-design` Fluid Interfaces (translucent chrome, critically damped springs, 1:1 pointer-draggable mobile drawer, optical typography, 0% CDN).
+- **Last Updated:** 2026-12-18T19:26:00+08:00
+- **Current Objective:** All 13 features (`F01`–`F13`) are `passing`; all 10 security & bug audit findings (`BUG-01`–`BUG-10`) fixed and verified with regression tests.
 
 ## Current State
 - **Last commit:** pending F13 commit on top of `772f878`

@@ -17,6 +17,7 @@ import hashlib
 import json
 import random
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -29,6 +30,18 @@ import httpx
 from src.assistant.calculator import IndicatorCalculationReport
 
 DEFAULT_API_TIRUAN_URL = "http://127.0.0.1:8099"
+_OUTBOX_LOCKS_GUARD = threading.Lock()
+_OUTBOX_SYNC_LOCKS: dict[Path, threading.Lock] = {}
+
+
+def _get_outbox_sync_lock(db_path: Path) -> threading.Lock:
+    resolved = db_path.resolve()
+    with _OUTBOX_LOCKS_GUARD:
+        lock = _OUTBOX_SYNC_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.Lock()
+            _OUTBOX_SYNC_LOCKS[resolved] = lock
+        return lock
 
 
 def compute_idempotency_key(periode: str, kode: str, revisi: int) -> str:
@@ -122,8 +135,10 @@ class OutboxStore:
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
         return conn
 
     def _init_schema(self) -> None:
@@ -308,8 +323,16 @@ def reconcile_outbox_with_remote(
     store: OutboxStore,
     client: httpx.Client,
     api_base_url: str,
+    *,
+    active_periode: str | None = None,
+    active_revisi: int | None = None,
 ) -> ReconciliationResult:
-    """Inspect `GET :8099/` and re-queue any locally `sent` rows missing remotely."""
+    """Inspect `GET :8099/` and re-queue any locally `sent` rows missing remotely.
+
+    Scoped to `(active_periode, active_revisi)` when provided (or the latest revision per code)
+    and compares payload fingerprints `(kode, status, capaian)` so older revisions on `:8099`
+    cannot mask missing newer revisions (BUG-08).
+    """
     ok, items, err = _fetch_remote_codes(client, api_base_url)
     if not ok:
         return ReconciliationResult(
@@ -320,10 +343,30 @@ def reconcile_outbox_with_remote(
             error=err,
         )
 
+    remote_fingerprints = {
+        (str(item.get("kode")), str(item.get("status")), item.get("capaian"))
+        for item in items
+        if "kode" in item
+    }
     remote_codes_set = {str(item["kode"]) for item in items if "kode" in item}
+    sent_rows = store.list_rows(status="sent")
+    if active_periode is not None and active_revisi is not None:
+        target_rows = [
+            r for r in sent_rows if r.periode == active_periode and r.revisi == active_revisi
+        ]
+    else:
+        latest_by_code: dict[str, OutboxRow] = {}
+        for r in sent_rows:
+            prev = latest_by_code.get(r.kode)
+            if prev is None or (r.periode, r.revisi) > (prev.periode, prev.revisi):
+                latest_by_code[r.kode] = r
+        target_rows = list(latest_by_code.values())
+
     requeued: list[str] = []
-    for row in store.list_rows(status="sent"):
-        if row.kode not in remote_codes_set:
+    for row in target_rows:
+        payload = row.payload_dict()
+        fp = (str(payload.get("kode")), str(payload.get("status")), payload.get("capaian"))
+        if fp not in remote_fingerprints:
             store.mark_pending_for_reconciliation(row.idempotency_key)
             requeued.append(row.kode)
 
@@ -355,41 +398,89 @@ def sync_outbox(
     max_backoff_sec: float = 4.0,
     timeout_sec: float = 5.0,
     reconcile: bool = True,
+    active_periode: str | None = None,
+    active_revisi: int | None = None,
     http_client: httpx.Client | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     rng: random.Random | None = None,
 ) -> SyncSummary:
-    """Dispatch all pending outbox rows to `POST /hasil` with retry, jitter, and reconciliation."""
+    """Dispatch all pending outbox rows to `POST /hasil` with retry, jitter, lock, and reconciliation."""
     if max_attempts < 1:
         raise ValueError("max_attempts must be >= 1")
 
     rand = rng or random.Random()
     base = api_base_url.rstrip("/")
-    owns_client = http_client is None
-    client = http_client or httpx.Client(timeout=timeout_sec, trust_env=False)
+    sync_lock = _get_outbox_sync_lock(store.db_path)
 
-    requeued_codes: list[str] = []
-    try:
-        if reconcile:
-            rec = reconcile_outbox_with_remote(store, client, base)
-            requeued_codes = rec.requeued_codes
+    with sync_lock:
+        owns_client = http_client is None
+        client = http_client or httpx.Client(timeout=timeout_sec, trust_env=False)
 
-        pending_rows = store.list_rows(status="pending")
-        for row in pending_rows:
-            payload = row.payload_dict()
-            headers = {
-                "Idempotency-Key": row.idempotency_key,
-                "Content-Type": "application/json",
-            }
-            for attempt_idx in range(max_attempts):
-                try:
-                    resp = client.post(f"{base}/hasil", headers=headers, json=payload)
-                except (httpx.TimeoutException, httpx.TransportError) as exc:
+        requeued_codes: list[str] = []
+        try:
+            if reconcile:
+                rec = reconcile_outbox_with_remote(
+                    store,
+                    client,
+                    base,
+                    active_periode=active_periode,
+                    active_revisi=active_revisi,
+                )
+                requeued_codes = rec.requeued_codes
+
+            pending_rows = store.list_rows(status="pending")
+            for row in pending_rows:
+                payload = row.payload_dict()
+                headers = {
+                    "Idempotency-Key": row.idempotency_key,
+                    "Content-Type": "application/json",
+                }
+                for attempt_idx in range(max_attempts):
+                    try:
+                        resp = client.post(f"{base}/hasil", headers=headers, json=payload)
+                    except (httpx.TimeoutException, httpx.TransportError) as exc:
+                        store.record_attempt(
+                            row.idempotency_key,
+                            status="pending",
+                            http_status=None,
+                            error=f"{type(exc).__name__}: {exc}",
+                        )
+                        if attempt_idx + 1 < max_attempts:
+                            delay = _compute_full_jitter_delay(
+                                attempt_idx,
+                                base_backoff_sec=base_backoff_sec,
+                                max_backoff_sec=max_backoff_sec,
+                                rng=rand,
+                            )
+                            sleep_fn(delay)
+                        continue
+
+                    code = resp.status_code
+                    if code in (200, 201):
+                        store.record_attempt(
+                            row.idempotency_key,
+                            status="sent",
+                            http_status=code,
+                            error=None,
+                        )
+                        break
+
+                    if 400 <= code < 500:
+                        # Permanent client error (400 / 422) -> fail-fast, no retry
+                        store.record_attempt(
+                            row.idempotency_key,
+                            status="failed",
+                            http_status=code,
+                            error=resp.text[:300],
+                        )
+                        break
+
+                    # Transient 5xx (e.g. 503 from api_tiruan.py) -> stays pending, retry with jitter
                     store.record_attempt(
                         row.idempotency_key,
                         status="pending",
-                        http_status=None,
-                        error=f"{type(exc).__name__}: {exc}",
+                        http_status=code,
+                        error=resp.text[:300],
                     )
                     if attempt_idx + 1 < max_attempts:
                         delay = _compute_full_jitter_delay(
@@ -399,60 +490,23 @@ def sync_outbox(
                             rng=rand,
                         )
                         sleep_fn(delay)
-                    continue
 
-                code = resp.status_code
-                if code in (200, 201):
-                    store.record_attempt(
-                        row.idempotency_key,
-                        status="sent",
-                        http_status=code,
-                        error=None,
-                    )
-                    break
+            ok, final_items, _err = _fetch_remote_codes(client, base)
+            remote_count = len(final_items) if ok else None
+            remote_codes = (
+                sorted({str(item["kode"]) for item in final_items if "kode" in item}) if ok else []
+            )
+        finally:
+            if owns_client:
+                client.close()
 
-                if 400 <= code < 500:
-                    # Permanent client error (400 / 422) -> fail-fast, no retry
-                    store.record_attempt(
-                        row.idempotency_key,
-                        status="failed",
-                        http_status=code,
-                        error=resp.text[:300],
-                    )
-                    break
-
-                # Transient 5xx (e.g. 503 from api_tiruan.py) -> stays pending, retry with jitter
-                store.record_attempt(
-                    row.idempotency_key,
-                    status="pending",
-                    http_status=code,
-                    error=resp.text[:300],
-                )
-                if attempt_idx + 1 < max_attempts:
-                    delay = _compute_full_jitter_delay(
-                        attempt_idx,
-                        base_backoff_sec=base_backoff_sec,
-                        max_backoff_sec=max_backoff_sec,
-                        rng=rand,
-                    )
-                    sleep_fn(delay)
-
-        ok, final_items, _err = _fetch_remote_codes(client, base)
-        remote_count = len(final_items) if ok else None
-        remote_codes = (
-            sorted({str(item["kode"]) for item in final_items if "kode" in item}) if ok else []
+        all_rows = store.list_rows()
+        return SyncSummary(
+            sent_count=sum(1 for r in all_rows if r.status == "sent"),
+            pending_count=sum(1 for r in all_rows if r.status == "pending"),
+            failed_count=sum(1 for r in all_rows if r.status == "failed"),
+            requeued_from_reconciliation=requeued_codes,
+            remote_count=remote_count,
+            remote_codes=remote_codes,
+            rows=all_rows,
         )
-    finally:
-        if owns_client:
-            client.close()
-
-    all_rows = store.list_rows()
-    return SyncSummary(
-        sent_count=sum(1 for r in all_rows if r.status == "sent"),
-        pending_count=sum(1 for r in all_rows if r.status == "pending"),
-        failed_count=sum(1 for r in all_rows if r.status == "failed"),
-        requeued_from_reconciliation=requeued_codes,
-        remote_count=remote_count,
-        remote_codes=remote_codes,
-        rows=all_rows,
-    )

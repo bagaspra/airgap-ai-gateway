@@ -52,7 +52,7 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
 
   const chatProc = telemetry?.gateway_telemetry?.processes?.llama_chat;
   const embedProc = telemetry?.gateway_telemetry?.processes?.llama_embed;
-  const timings = telemetry?.gateway_telemetry?.timings;
+  const metrics = telemetry?.gateway_telemetry?.metrics;
 
   return (
     <div className="space-y-6">
@@ -206,22 +206,24 @@ export function SecurityTelemetryWorkspace({ telemetry, onRefreshTelemetry }: Pr
               <div className="px-4 py-3.5">
                 <div className="apple-caption text-[#57534E]">Last TTFT</div>
                 <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#1D1D1F]">
-                  {timings?.last_ttft_ms != null ? `${timings.last_ttft_ms.toFixed(1)} ms` : "-"}
+                  {metrics?.last_ttft_ms != null ? `${metrics.last_ttft_ms.toFixed(1)} ms` : "-"}
                 </div>
               </div>
               <div className="px-4 py-3.5">
                 <div className="apple-caption text-[#57534E]">Gen Speed</div>
                 <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#1D1D1F]">
-                  {timings?.last_predicted_per_second != null
-                    ? `${timings.last_predicted_per_second.toFixed(2)} tok/s`
+                  {metrics?.last_predicted_per_second != null
+                    ? `${metrics.last_predicted_per_second.toFixed(2)} tok/s`
                     : "-"}
                 </div>
               </div>
               <div className="px-4 py-3.5">
                 <div className="apple-caption text-[#57534E]">Latency p50 / p95</div>
                 <div className="mt-1 text-sm font-semibold tabular-nums-ledger text-[#1D1D1F]">
-                  {timings?.p50_ms != null ? `${timings.p50_ms.toFixed(0)}` : "-"} /{" "}
-                  {timings?.p95_ms != null ? `${timings.p95_ms.toFixed(0)} ms` : "-"}
+                  {metrics?.latency_p50_ms != null ? `${metrics.latency_p50_ms.toFixed(0)}` : "-"} /{" "}
+                  {metrics?.latency_p95_ms != null
+                    ? `${metrics.latency_p95_ms.toFixed(0)} ms`
+                    : "-"}
                 </div>
               </div>
             </div>

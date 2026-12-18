@@ -31,6 +31,9 @@ _PERCENTAGE_RE = re.compile(
     r"(?<![A-Za-z0-9_])(\d+(?:[.,]\d+)?)\s*(?:%|persen\b)",
     re.IGNORECASE,
 )
+_THOUSANDS_DOT_RE = re.compile(r"(?<=\d)\.(?=\d{3}(?!\d))")
+_LIST_ENUM_RE = re.compile(r"(?m)^\s*\d+[.)]\s+")
+_STANDALONE_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])(\d+(?:[.,]\d+)?)(?![A-Za-z0-9_])")
 
 
 class LLMJsonPayload(BaseModel):
@@ -74,6 +77,20 @@ def extract_percentages(text: str) -> set[Decimal]:
         try:
             # normalize() collapses Decimal('85.00') and Decimal('85') to identical representation
             values.add(Decimal(normalized).normalize())
+        except InvalidOperation:
+            continue
+    return values
+
+
+def extract_standalone_numbers(text: str) -> set[Decimal]:
+    """Extract normalized standalone numbers (e.g. `1.000`, `2026`, `1,3`) excluding IDs and list prefixes."""
+    without_lists = _LIST_ENUM_RE.sub(" ", text)
+    normalized_text = _THOUSANDS_DOT_RE.sub("", without_lists)
+    values: set[Decimal] = set()
+    for raw_num in _STANDALONE_NUMBER_RE.findall(normalized_text):
+        cleaned = raw_num.replace(",", ".")
+        try:
+            values.add(Decimal(cleaned).normalize())
         except InvalidOperation:
             continue
     return values
@@ -172,7 +189,7 @@ def validate_and_finalize_answer(
             seen_doc_ids.add(resolved.doc_id)
             resolved_sources.append(resolved)
 
-    # Verify every percentage in jawaban exists in the CITED retrieved chunks or calculator values
+    # Verify every percentage AND standalone number in jawaban exists in CITED retrieved chunks
     answer_pcts = extract_percentages(clean_body)
     if answer_pcts:
         grounded_pcts: set[Decimal] = set()
@@ -186,6 +203,24 @@ def validate_and_finalize_answer(
             return _unknown_result(
                 llm_called=True,
                 guard_action="rejected_ungrounded_percentage",
+                raw_jawaban=clean_body,
+            )
+
+    answer_nums = extract_standalone_numbers(clean_body)
+    if answer_nums:
+        grounded_nums: set[Decimal] = set()
+        for src in resolved_sources:
+            for item in chunks_by_doc_id.get(src.doc_id.upper(), []):
+                grounded_nums.update(extract_standalone_numbers(item.chunk.text))
+                # Also allow dates/years appearing in governance status label (e.g. 2026-01-01)
+                grounded_nums.update(extract_standalone_numbers(item.chunk.status_label))
+        if allowed_calculator_percentages:
+            grounded_nums.update(d.normalize() for d in allowed_calculator_percentages)
+
+        if not answer_nums.issubset(grounded_nums):
+            return _unknown_result(
+                llm_called=True,
+                guard_action="rejected_ungrounded_number",
                 raw_jawaban=clean_body,
             )
 

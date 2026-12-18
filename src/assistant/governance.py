@@ -298,7 +298,7 @@ def filter_documents_for_query(
     query: str,
     *,
     as_of: date | None = None,
-    include_review: bool = True,
+    include_review: bool = False,
 ) -> list[GovernedDocument]:
     """Select documents eligible for retrieval using true `as_of` date & manifest status.
 

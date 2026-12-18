@@ -15,8 +15,11 @@ from pathlib import Path
 from src.common.logging_utils import append_jsonl_event
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_UNCLOSED_HTML_COMMENT_RE = re.compile(r"<!--.*$", re.DOTALL)
+_STRAY_COMMENT_END_RE = re.compile(r"-->")
+_MD_COMMENT_RE = re.compile(r"^[ \t]*\[(?://|comment)\]:\s*(?:#|<>).*$", re.IGNORECASE | re.MULTILINE)
 _FRONT_MATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
-_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
+_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\U000e0000-\U000e007f]")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _MULTI_BLANK_RE = re.compile(r"\n{3,}")
 
@@ -59,6 +62,16 @@ def sanitize_document_text(
     """Strip hidden markup/control chars, detect prompt injection, and preserve paragraphs."""
     comments = _HTML_COMMENT_RE.findall(raw_text)
     stripped = _HTML_COMMENT_RE.sub("", raw_text)
+    unclosed = _UNCLOSED_HTML_COMMENT_RE.findall(stripped)
+    if unclosed:
+        comments.extend(unclosed)
+        stripped = _UNCLOSED_HTML_COMMENT_RE.sub("", stripped)
+    if _STRAY_COMMENT_END_RE.search(stripped):
+        stripped = _STRAY_COMMENT_END_RE.sub("", stripped)
+    md_comments = _MD_COMMENT_RE.findall(stripped)
+    if md_comments:
+        comments.extend(md_comments)
+        stripped = _MD_COMMENT_RE.sub("", stripped)
     stripped = _FRONT_MATTER_RE.sub("", stripped)
 
     zero_width_matches = _ZERO_WIDTH_RE.findall(stripped)

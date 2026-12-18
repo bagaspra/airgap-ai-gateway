@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import shutil
 import signal
 import socket
@@ -241,8 +242,6 @@ def build_service_specs(
                 settings.llama_chat_host,
                 "--port",
                 str(settings.llama_chat_port),
-                "--api-key",
-                settings.llama_internal_api_key,
                 "--ctx-size",
                 str(settings.llama_ctx_size),
                 "-np",
@@ -266,8 +265,6 @@ def build_service_specs(
                 settings.llama_embed_host,
                 "--port",
                 str(settings.llama_embed_port),
-                "--api-key",
-                settings.llama_internal_api_key,
                 "--embedding",
                 "--pooling",
                 "cls",
@@ -568,6 +565,36 @@ def _prepare_runtime_auth_env(
     return merged
 
 
+def _build_per_service_env(
+    spec_name: str,
+    *,
+    base_env: dict[str, str] | None,
+    internal_llama_key: str,
+) -> dict[str, str]:
+    """Scope secrets strictly to the service that needs them (BUG-04).
+
+    - `LLAMA_API_KEY` is passed via env (never CLI args) ONLY to `llama_chat`/`llama_embed`.
+    - `LLAMA_INTERNAL_API_KEY` and `GATEWAY_API_KEYS_PATH` go ONLY to `gateway`.
+    - `APP_DOKUMEN_API_KEY` goes ONLY to `assistant` (never leaked to sibling processes).
+    """
+    scoped = dict(base_env) if base_env is not None else {}
+    app_dokumen_key = scoped.pop("APP_DOKUMEN_API_KEY", None)
+    gateway_keys_path = scoped.pop("GATEWAY_API_KEYS_PATH", None)
+    scoped.pop("LLAMA_API_KEY", None)
+    scoped.pop("LLAMA_INTERNAL_API_KEY", None)
+
+    if spec_name in {"llama_chat", "llama_embed"}:
+        scoped["LLAMA_API_KEY"] = internal_llama_key
+    elif spec_name == "gateway":
+        scoped["LLAMA_INTERNAL_API_KEY"] = internal_llama_key
+        if gateway_keys_path:
+            scoped["GATEWAY_API_KEYS_PATH"] = gateway_keys_path
+    elif spec_name == "assistant":
+        if app_dokumen_key:
+            scoped["APP_DOKUMEN_API_KEY"] = app_dokumen_key
+    return scoped
+
+
 def start_services(
     settings: AppSettings,
     assets: AssetsConfig,
@@ -594,11 +621,29 @@ def start_services(
         settings, root=root, inference_only=inference_only, env=env
     )
 
+    # Generate a strong per-session internal key if still using the placeholder default (BUG-04)
+    explicit_internal = (
+        (effective_env or {}).get("LLAMA_INTERNAL_API_KEY")
+        or os.environ.get("LLAMA_INTERNAL_API_KEY")
+        or ""
+    ).strip()
+    if explicit_internal:
+        internal_llama_key = explicit_internal
+    elif settings.llama_internal_api_key == "internal-loopback-dev-key":
+        internal_llama_key = secrets.token_urlsafe(32)
+    else:
+        internal_llama_key = settings.llama_internal_api_key
+
     spawned_this_run: list[tuple[ServiceSpec, int]] = []
     try:
         for spec in specs:
             print(f"[manage] Starting {spec.name} on {spec.host}:{spec.port}...", flush=True)
-            proc = spawn_service(spec, root=root, env=effective_env)
+            service_env = _build_per_service_env(
+                spec.name,
+                base_env=effective_env,
+                internal_llama_key=internal_llama_key,
+            )
+            proc = spawn_service(spec, root=root, env=service_env)
             spawned_this_run.append((spec, proc.pid))
             wait_for_health(spec, proc=proc, timeout_sec=health_timeout)
             print(f"[manage] READY {spec.name} (pid={proc.pid})", flush=True)

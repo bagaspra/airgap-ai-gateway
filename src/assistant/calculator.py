@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import tempfile
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
@@ -355,12 +356,20 @@ def calculate_indicators(
 
 
 def write_indicator_report(report: IndicatorCalculationReport, output_path: Path) -> Path:
-    """Atomically write `reports/hasil_indikator.json`."""
+    """Atomically write `reports/hasil_indikator.json` with a thread-safe unique temp file."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = output_path.with_suffix(f"{output_path.suffix}.tmp.{os.getpid()}")
-    tmp_path.write_text(
-        json.dumps(report.to_report_dict(), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    body = json.dumps(report.to_report_dict(), indent=2, ensure_ascii=False) + "\n"
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(output_path.parent),
+        prefix=f".{output_path.stem}_",
+        suffix=".tmp",
     )
-    os.replace(tmp_path, output_path)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.replace(tmp_path, output_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return output_path

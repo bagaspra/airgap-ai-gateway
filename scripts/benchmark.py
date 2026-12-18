@@ -220,7 +220,7 @@ def _benchmark_variant(
     ttfts = [r["ttft_ms"] for r in runs]
     lats = [r["latency_ms"] for r in runs]
     procs = tel.get("processes") or {}
-    timings = tel.get("timings") or {}
+    metrics = tel.get("metrics") or {}
     return {
         "variant": variant,
         "execution_mode": execution_mode,
@@ -235,8 +235,8 @@ def _benchmark_variant(
         "ttft_max_ms": round(max(ttfts), 2),
         "latency_p50_ms": round(statistics.median(lats), 2),
         "latency_max_ms": round(max(lats), 2),
-        "last_predicted_per_second": timings.get("last_predicted_per_second"),
-        "last_prompt_per_second": timings.get("last_prompt_per_second"),
+        "last_predicted_per_second": metrics.get("last_predicted_per_second"),
+        "last_prompt_per_second": metrics.get("last_prompt_per_second"),
         "runs": runs,
     }
 

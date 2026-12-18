@@ -37,6 +37,24 @@ from src.gateway.limiter import (
 from src.gateway.telemetry import collect_gateway_telemetry
 from src.gateway.upstream import UpstreamTargets, build_upstream_client
 
+_ALLOWED_CHAT_FIELDS = frozenset(
+    {
+        "model",
+        "messages",
+        "temperature",
+        "top_p",
+        "max_tokens",
+        "stream",
+        "stop",
+        "presence_penalty",
+        "frequency_penalty",
+        "seed",
+        "response_format",
+        "n",
+    }
+)
+_ALLOWED_EMBED_FIELDS = frozenset({"model", "input", "encoding_format"})
+
 
 def _extract_usage(
     payload: dict[str, Any],
@@ -102,14 +120,51 @@ def create_app(
         max_concurrent=cfg.llama_parallel_slots,
         max_queue=cfg.gateway_max_queue,
     )
+    app.state.embed_gate = BoundedQueueGate(
+        max_concurrent=max(2, cfg.llama_parallel_slots),
+        max_queue=cfg.gateway_max_queue,
+    )
     app.state.rate_limiter = TokenBucketLimiter(requests_per_minute=cfg.gateway_rate_limit_rpm)
+    app.state.read_rate_limiter = TokenBucketLimiter(
+        requests_per_minute=max(60, cfg.gateway_rate_limit_rpm * 4)
+    )
+    app.state.auth_fail_limiter = TokenBucketLimiter(
+        requests_per_minute=cfg.gateway_auth_fail_rpm
+    )
+    allowed_telemetry_apps = {
+        item.strip() for item in cfg.gateway_telemetry_apps.split(",") if item.strip()
+    }
 
-    def _enforce_rate_limit(
+    def _enforce_scope(
         app_name: str, endpoint: str, method: str, start: float
     ) -> Response | None:
-        limiter: TokenBucketLimiter = app.state.rate_limiter
+        if app_name in allowed_telemetry_apps:
+            return None
+        record_gateway_audit(
+            app.state.audit_log_path,
+            app_name=app_name,
+            endpoint=endpoint,
+            method=method,
+            status_code=403,
+            latency_ms=(time.perf_counter() - start) * 1000.0,
+            error="forbidden_scope",
+        )
+        return JSONResponse(
+            status_code=403,
+            content={"error": {"message": "API key does not have telemetry/admin scope."}},
+        )
+
+    def _enforce_rate_limit(
+        app_name: str,
+        endpoint: str,
+        method: str,
+        start: float,
+        *,
+        limiter: TokenBucketLimiter | None = None,
+    ) -> Response | None:
+        active_limiter: TokenBucketLimiter = limiter or app.state.rate_limiter
         try:
-            limiter.consume(app_name)
+            active_limiter.consume(app_name)
             return None
         except RateLimitExceededError as exc:
             record_gateway_audit(
@@ -181,8 +236,14 @@ def create_app(
         return {"status": "ok", "service": "private-ai-gateway"}
 
     @app.get("/openapi.json", include_in_schema=False)
-    async def get_openapi_schema(app_name: str = Depends(authenticate_request)) -> dict[str, Any]:
+    async def get_openapi_schema(app_name: str = Depends(authenticate_request)) -> Response:
         start = time.perf_counter()
+        if scope_resp := _enforce_scope(app_name, "/openapi.json", "GET", start):
+            return scope_resp
+        if rate_resp := _enforce_rate_limit(
+            app_name, "/openapi.json", "GET", start, limiter=app.state.read_rate_limiter
+        ):
+            return rate_resp
         schema = app.openapi()
         record_gateway_audit(
             app.state.audit_log_path,
@@ -192,11 +253,15 @@ def create_app(
             status_code=200,
             latency_ms=(time.perf_counter() - start) * 1000.0,
         )
-        return schema
+        return JSONResponse(content=schema)
 
     @app.get("/v1/models")
-    async def list_models(app_name: str = Depends(authenticate_request)) -> dict[str, Any]:
+    async def list_models(app_name: str = Depends(authenticate_request)) -> Response:
         start = time.perf_counter()
+        if rate_resp := _enforce_rate_limit(
+            app_name, "/v1/models", "GET", start, limiter=app.state.read_rate_limiter
+        ):
+            return rate_resp
         payload = {
             "object": "list",
             "data": [
@@ -222,11 +287,17 @@ def create_app(
             status_code=200,
             latency_ms=(time.perf_counter() - start) * 1000.0,
         )
-        return payload
+        return JSONResponse(content=payload)
 
     @app.get("/v1/telemetry")
-    async def get_telemetry(app_name: str = Depends(authenticate_request)) -> dict[str, Any]:
+    async def get_telemetry(app_name: str = Depends(authenticate_request)) -> Response:
         start = time.perf_counter()
+        if scope_resp := _enforce_scope(app_name, "/v1/telemetry", "GET", start):
+            return scope_resp
+        if rate_resp := _enforce_rate_limit(
+            app_name, "/v1/telemetry", "GET", start, limiter=app.state.read_rate_limiter
+        ):
+            return rate_resp
         gate: BoundedQueueGate = app.state.queue_gate
         payload = collect_gateway_telemetry(
             settings=cfg,
@@ -243,7 +314,7 @@ def create_app(
             status_code=200,
             latency_ms=(time.perf_counter() - start) * 1000.0,
         )
-        return payload
+        return JSONResponse(content=payload)
 
     @app.get("/metrics")
     async def get_metrics(
@@ -251,6 +322,12 @@ def create_app(
         app_name: str = Depends(authenticate_request),
     ) -> Response:
         start = time.perf_counter()
+        if scope_resp := _enforce_scope(app_name, "/metrics", "GET", start):
+            return scope_resp
+        if rate_resp := _enforce_rate_limit(
+            app_name, "/metrics", "GET", start, limiter=app.state.read_rate_limiter
+        ):
+            return rate_resp
         client: httpx.AsyncClient = request.app.state.http_client
         headers = {"Authorization": f"Bearer {targets.internal_api_key}"}
         try:
@@ -298,16 +375,34 @@ def create_app(
         if err_resp is not None or body is None:
             return err_resp  # type: ignore[return-value]
 
+        safe_embed_body = {k: v for k, v in body.items() if k in _ALLOWED_EMBED_FIELDS}
         client: httpx.AsyncClient = request.app.state.http_client
         headers = {
             "Authorization": f"Bearer {targets.internal_api_key}",
             "Content-Type": "application/json",
         }
+        embed_gate: BoundedQueueGate = app.state.embed_gate
         try:
-            upstream_resp = await client.post(
-                f"{targets.embed_base_url}/v1/embeddings",
-                json=body,
-                headers=headers,
+            async with embed_gate.acquire():
+                upstream_resp = await client.post(
+                    f"{targets.embed_base_url}/v1/embeddings",
+                    json=safe_embed_body,
+                    headers=headers,
+                )
+        except QueueFullError:
+            record_gateway_audit(
+                app.state.audit_log_path,
+                app_name=app_name,
+                endpoint="/v1/embeddings",
+                method="POST",
+                status_code=429,
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                error="embed_queue_full",
+            )
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": "1"},
+                content={"error": {"message": "Gateway embedding queue is full."}},
             )
         except httpx.HTTPError as exc:
             elapsed_ms = (time.perf_counter() - start) * 1000.0
@@ -365,9 +460,15 @@ def create_app(
             return err_resp  # type: ignore[return-value]
 
         raw_max_tokens = body.get("max_tokens")
+        max_allowed_tokens = cfg.llama_ctx_size
         if raw_max_tokens is None:
             body["max_tokens"] = cfg.gateway_default_max_tokens
-        elif isinstance(raw_max_tokens, bool) or not isinstance(raw_max_tokens, int) or raw_max_tokens < 1:
+        elif (
+            isinstance(raw_max_tokens, bool)
+            or not isinstance(raw_max_tokens, int)
+            or raw_max_tokens < 1
+            or raw_max_tokens > max_allowed_tokens
+        ):
             record_gateway_audit(
                 app.state.audit_log_path,
                 app_name=app_name,
@@ -381,12 +482,13 @@ def create_app(
                 status_code=400,
                 content={
                     "error": {
-                        "message": "'max_tokens' must be a positive integer.",
+                        "message": f"'max_tokens' must be an integer between 1 and {max_allowed_tokens}.",
                         "type": "invalid_request_error",
                     }
                 },
             )
 
+        body = {k: v for k, v in body.items() if k in _ALLOWED_CHAT_FIELDS}
         is_stream = bool(body.get("stream", False))
 
         client: httpx.AsyncClient = request.app.state.http_client
@@ -503,10 +605,15 @@ def create_app(
             )
 
         if upstream_resp.status_code != 200:
-            err_body = await upstream_resp.aread()
             status_code = upstream_resp.status_code
-            await stream_ctx.__aexit__(None, None, None)
-            await gate_ctx.__aexit__(None, None, None)
+            err_body = b""
+            try:
+                err_body = await upstream_resp.aread()
+            except httpx.HTTPError:
+                err_body = b'{"error":{"message":"Upstream stream error."}}'
+            finally:
+                await stream_ctx.__aexit__(None, None, None)
+                await gate_ctx.__aexit__(None, None, None)
             record_gateway_audit(
                 app.state.audit_log_path,
                 app_name=app_name,

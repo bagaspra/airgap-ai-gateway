@@ -120,7 +120,7 @@ def test_manage_builds_loopback_offline_specs_and_pid_files(tmp_path: Path) -> N
     assert chat_spec.host == "127.0.0.1"
     assert chat_spec.port == 8081
     assert "--host" in chat_spec.cmd and "127.0.0.1" in chat_spec.cmd
-    assert "--api-key" in chat_spec.cmd
+    assert "--api-key" not in chat_spec.cmd
     assert "--metrics" in chat_spec.cmd
     assert "-ngl" in chat_spec.cmd and "0" in chat_spec.cmd
 

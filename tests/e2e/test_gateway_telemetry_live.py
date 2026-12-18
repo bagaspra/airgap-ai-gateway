@@ -22,7 +22,7 @@ def test_gateway_telemetry_reports_real_llama_server_rss_ttft_and_timings(
     assets = load_assets_config()
 
     temp_keys_file = tmp_path / "api_keys.yaml"
-    test_key, _, _ = register_or_rotate_key(temp_keys_file, "e2e_telemetry")
+    test_key, _, _ = register_or_rotate_key(temp_keys_file, "ops")
 
     manage.stop_all_services(root=root, settings=settings)
     try:

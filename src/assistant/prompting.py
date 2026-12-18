@@ -10,6 +10,7 @@ Security invariants (ADR-004, ADR-005):
 
 from __future__ import annotations
 
+from xml.sax.saxutils import escape as xml_escape
 from xml.sax.saxutils import quoteattr
 
 from src.assistant.retrieval import RetrievedChunk
@@ -40,7 +41,8 @@ def format_source_chunk_xml(item: RetrievedChunk) -> str:
         f"status={quoteattr(chunk.status_label)} "
         f"baris={quoteattr(line_ref)}"
     )
-    return f"<dokumen_sumber {attrs}>\n{chunk.text}\n</dokumen_sumber>"
+    safe_text = xml_escape(chunk.text)
+    return f"<dokumen_sumber {attrs}>\n{safe_text}\n</dokumen_sumber>"
 
 
 def build_context_block(chunks: list[RetrievedChunk]) -> str:
