@@ -81,7 +81,7 @@ Browser ──▶ Asisten Dokumen :8001 ──HTTP + key app_dokumen──▶ :8
 ```
 
 - **Model:** Qwen3-4B-Instruct-2507 Q4_K_M (Apache-2.0) dan bge-m3 Q8_0 (MIT) di llama.cpp b13413. Alasan dan pembanding ada di [DECISIONS.md](DECISIONS.md) (ADR-001).
-- **Hasil terukur (Vulkan):** RSS chat ~2,1 GB + embed ~0,84 GB, TTFT p50 265 ms, ~22,6 token/detik. Mode CPU: RSS ~4,8 GB, TTFT p50 565 ms.
+- **Hasil terukur (Vulkan):** RSS chat ~2,04 GB + embed ~0,82 GB (~2,86 GB total), TTFT p50 266 ms, ~22,6 token/detik. Mode CPU: RSS ~4,69 GB, TTFT p50 599 ms, ~10,7 token/detik.
 - **Batas modul** ditegakkan otomatis oleh `scripts/check-arch.sh` (mis. `:8001` tidak boleh mengimpor gateway atau memanggil `:8081` langsung; `calculator.py` tidak boleh mengimpor HTTP/LLM).
 
 ## Asumsi
@@ -111,7 +111,7 @@ Saya siap menjelaskan setiap bagian saat wawancara.
 - **5 dari 14 soal evaluasi masih gagal** ([detail](docs/hasil_uji_pertanyaan.md)): HELD-07/08 (memo D04 terlalu pendek sehingga skor kemiripannya di bawah ambang → sistem menjawab "tidak tahu"), HELD-01/06 (hanya mengutip satu dari dua sumber yang diharapkan), HELD-02 (jawaban mengulang kata "nol" dari "pembagi nol"). Ambang sengaja tidak saya ubah setelah melihat soal uji agar hasilnya tetap jujur. Perbaikan yang terpikir: chunk minimum yang menggabungkan judul memo dengan isinya, dan reranker kecil.
 - **Format dokumen:** hanya `.md`/`.txt`; belum ada parser PDF/Word.
 - **Kecepatan & skala:** 2 slot paralel; permintaan ke-3 dan seterusnya antre (`429` jika antrean penuh). Belum diuji beban untuk 30 pengguna bersamaan.
-- **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh). Kolom `last_predicted_per_second` di `benchmark.json` kosong karena telemetri tidak menangkap timing pada mode streaming; angka token/detik diambil dari `reports/bagian1_baseline.json`.
+- **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh, walaupun arsipnya sudah terpin di `config/assets.yaml`).
 - **Keamanan lanjutan:** belum ada TLS, login per pengguna di UI `:8001`, atau rotasi kunci otomatis; semua port hanya `127.0.0.1`.
 - **UI:** jawaban belum streaming; pemeriksaan desain baru otomatis (`impeccable detect`, regex) tanpa uji visual di browser.
 - **Ketersediaan:** satu mesin, tanpa cadangan atau pemantauan alarm.

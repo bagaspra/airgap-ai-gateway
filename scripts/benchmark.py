@@ -213,6 +213,21 @@ def _benchmark_variant(
                 ).raise_for_status()
                 for prompt in BENCHMARK_PROMPTS:
                     runs.append(_stream_gateway_chat(client, gw_url, app_key, prompt))
+                # Non-streaming completion probe so llama-server emits timings (tok/s) to audit log
+                client.post(
+                    f"{gw_url}/v1/chat/completions",
+                    headers=headers,
+                    json={
+                        "model": "Qwen3-4B-Instruct-2507",
+                        "messages": [
+                            {"role": "system", "content": "Jawab ringkas dalam bahasa Indonesia."},
+                            {"role": "user", "content": BENCHMARK_PROMPTS[0]},
+                        ],
+                        "temperature": 0.0,
+                        "max_tokens": 64,
+                        "stream": False,
+                    },
+                ).raise_for_status()
                 tel = client.get(f"{gw_url}/v1/telemetry", headers=headers).json()
         finally:
             manage.stop_all_services(root=root, settings=settings)

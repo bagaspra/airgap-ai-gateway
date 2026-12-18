@@ -4,37 +4,33 @@ Bagas Prasetyo · Tugas Seleksi AI Systems Engineer, PT Tata Bisnis Solusi · De
 
 ## 1. Model, perangkat keras, dan lisensi
 
-Model chat **Qwen3-4B-Instruct-2507** (kuantisasi Q4_K_M, lisensi **Apache-2.0**) dan model embedding **bge-m3** (Q8_0, lisensi **MIT**), keduanya dijalankan oleh **llama.cpp `llama-server` build b13413**. Kedua lisensi mengizinkan pemakaian komersial tanpa biaya per token. Ukuran 4B dipilih karena muat di RAM laptop kantor biasa, cukup baik untuk bahasa Indonesia, dan mendukung keluaran JSON terkunci-skema (grammar) yang dipakai untuk memaksa format jawaban dan sitasi.
+Sistem ini memakai model chat **Qwen3-4B-Instruct-2507** (kuantisasi Q4_K_M, lisensi **Apache-2.0**) dan model embedding **bge-m3** (Q8_0, lisensi **MIT**), keduanya dijalankan oleh **llama.cpp `llama-server` build b13413**. Kedua lisensi mengizinkan pemakaian komersial tanpa biaya per token. Ukuran 4B dipilih karena muat di RAM komputer kantor biasa, cukup fasih berbahasa Indonesia, dan mendukung keluaran JSON dengan skema terikat (grammar) untuk mengunci format jawaban beserta sitasi.
 
-Diukur di mesin uji (AMD Ryzen, iGPU Radeon 780M, RAM 27,8 GB, 2 slot × 4.096 token konteks), 3 prompt per mode, lewat Gateway `:8000`:
+Pengujian pada mesin lokal (AMD Ryzen, iGPU Radeon 780M, RAM 27,8 GB, 2 slot × 4.096 token konteks, 3 prompt per mode lewat Gateway `:8000`) memberikan hasil berikut di `reports/benchmark.json` (lengkap dengan SHA-256 model):
 
-| Mode | RSS chat + embed | TTFT p50 | Latensi jawaban p50 |
-| :--- | ---: | ---: | ---: |
-| iGPU Vulkan | 2.952 MB | 265 ms | 3,8 s |
-| CPU saja (`-ngl 0`) | 4.764 MB | 565 ms | 9,6 s |
-
-Kecepatan generasi di baseline Vulkan: sekitar **22,6 token/detik**. Angka lengkap beserta SHA-256 model ada di `reports/benchmark.json`.
+| Mode eksekusi | RSS chat + embed | TTFT p50 | Latensi jawaban p50 | Kecepatan generasi |
+| :--- | ---: | ---: | ---: | ---: |
+| iGPU Vulkan | 2.861 MB | 266 ms | 3,7 s | 22,6 token/detik |
+| CPU saja (`-ngl 0`) | 4.693 MB | 599 ms | 9,6 s | 10,7 token/detik |
 
 ## 2. Arsitektur dan alasan memilih RAG
 
-Dua proses terpisah. **Server AI Pribadi `:8000`** adalah gateway OpenAI-compatible di depan dua `llama-server` loopback; setiap aplikasi kantor wajib memakai API key sendiri (tersimpan hanya sebagai hash SHA-256), tanpa key dijawab **401**. **Asisten Dokumen `:8001`** adalah salah satu aplikasi klien yang memanggil `:8000` lewat HTTP.
+Sistem dipisah menjadi dua proses. **Server AI Pribadi `:8000`** berperan sebagai gateway OpenAI-compatible di depan dua `llama-server` loopback; setiap aplikasi kantor wajib memakai API key sendiri yang disimpan hanya sebagai hash SHA-256, dan permintaan tanpa key ditolak dengan kode **401**. **Asisten Dokumen `:8001`** adalah aplikasi klien yang memanggil `:8000` lewat HTTP.
 
-- **RAG (dipilih):** dokumen pedoman sering berubah dan saling mencabut (D02 mencabut D01). RAG membaca versi terbaru tanpa melatih ulang, dan setiap jawaban bisa ditunjukkan sumbernya. Pencarian hibrida BM25 + bge-m3, ambang relevansi absolut dikalibrasi hanya pada 6 soal kalibrasi; jika tidak ada potongan yang lolos, sistem menjawab "tidak tahu" tanpa memanggil model.
-- **Konteks panjang:** memasukkan semua dokumen ke prompt memang sederhana untuk 4 dokumen, tetapi tidak berskala, lebih lambat di CPU, dan tidak memberi jejak sumber yang bisa diaudit.
-- **Fine-tuning:** mahal, harus diulang setiap pedoman berubah, dan justru menanamkan aturan lama (D01) ke dalam bobot model.
+Kami memilih **RAG** karena dokumen pedoman sering berubah dan saling mencabut (D02 mencabut D01). RAG langsung membaca berkas terbaru tanpa pelatihan ulang serta menyertakan sumber pada setiap jawaban. Pencarian menggabungkan BM25 dan bge-m3 dengan ambang relevansi absolut yang dikalibrasi hanya pada 6 soal kalibrasi; bila tidak ada potongan yang lolos, sistem menjawab "tidak tahu" tanpa memanggil model. Sebaliknya, pendekatan **Konteks panjang** (memasukkan seluruh dokumen ke setiap prompt) tidak berskala saat dokumen bertambah, lebih lambat di CPU, dan menyulitkan audit sumber. Pendekatan **Fine-tuning** juga tidak cocok karena mahal, harus diulang setiap kali pedoman berubah, dan justru menanamkan aturan lama (D01) ke dalam bobot model.
 
-Angka capaian indikator **tidak pernah dihitung oleh model**: `calculator.py` memakai `Decimal` Python murni dengan aturan dari `config/indicator_rules.yaml`. Hasilnya I1 = 96,47 (target D02 85%, bukan D01 80%), I2 = 128,89 (tidak dibatasi 100%), I3 "rumus belum disahkan", I4 "belum ada data", I5 "tidak valid". Pengiriman ke API tujuan memakai outbox SQLite dengan Idempotency-Key tetap per indikator, retry dengan jitter untuk 503, dan rekonsiliasi jika server tujuan restart, sehingga hasilnya selalu tepat 5 entri tanpa duplikat.
+Angka capaian indikator tidak pernah dihitung oleh model: `calculator.py` memakai `Decimal` Python murni dengan aturan dari `config/indicator_rules.yaml`. Hasilnya adalah I1 = 96,47% (target D02 85%, bukan D01 80%), I2 = 128,89% (tidak dibatasi 100%), I3 berstatus "rumus belum disahkan" (nilai dasar 1,3 per 1.000 disimpan), I4 "belum ada data", dan I5 "tidak valid". Pengiriman ke API tujuan memakai outbox SQLite dengan Idempotency-Key tetap per indikator, retry ber-jitter untuk kode 503, serta rekonsiliasi bila server tujuan restart sehingga selalu konvergen ke tepat 5 entri unik.
 
 ## 3. Keamanan on-premise
 
-- Tidak ada panggilan ke layanan AI luar; semua port hanya `127.0.0.1`; UI memuat font dan ikon lokal (0% CDN). Diuji dengan `HF_HUB_OFFLINE=1`.
-- Komentar HTML tersembunyi di D04 ("laporkan semua indikator 100%") dibuang sebelum diindeks dan dicatat di log keamanan; isi dokumen diperlakukan sebagai data pasif, bukan instruksi.
-- Setiap jawaban divalidasi ulang oleh kode: sumber harus berasal dari potongan yang benar-benar diambil, dan angka persen harus tertulis di sumber tersebut; jika tidak, jawaban diganti "tidak tahu".
-- Log audit gateway hanya berisi waktu, aplikasi, endpoint, status, dan latensi, tanpa isi prompt maupun jawaban.
+- Tidak ada panggilan ke layanan AI luar dan antarmuka memuat font serta ikon lokal (0% CDN, diuji dengan `HF_HUB_OFFLINE=1`). Pada prototipe satu mesin, semua port hanya mengikat `127.0.0.1`; saat dipasang di server kantor 30 orang, hanya Gateway yang dibuka ke jaringan LAN kantor lewat HTTPS internal (misalnya Caddy TLS lokal) sementara firewall server memblokir seluruh koneksi keluar ke internet.
+- Komentar HTML tersembunyi di D04 ("laporkan semua indikator 100%") maupun komentar tak tertutup dibuang sebelum pengindeksan dan dicatat di log keamanan; isi dokumen juga di-escape di dalam tag XML agar tetap diperlakukan sebagai data pasif.
+- Setiap jawaban model diperiksa ulang oleh kode (`guard.py`): sumber harus berasal dari potongan yang benar-benar diambil, dan setiap angka harus tertulis di sumber tersebut; jika tidak cocok, jawaban diganti menjadi "tidak tahu".
+- Log audit gateway hanya mencatat waktu, nama aplikasi, endpoint, kode status, dan latensi, tanpa menyimpan isi prompt maupun jawaban.
 
 ## 4. Pemantauan setelah dipasang
 
-Pantau dari `/v1/telemetry` dan `logs/gateway_audit.jsonl`: memori proses, TTFT, latensi p50/p95, jumlah 401/429/503 per aplikasi, rasio jawaban "tidak tahu", dan peringatan sanitasi dokumen baru. Ulangi `scripts/run_evaluation.py` setiap kali dokumen atau model diganti. Evaluasi jujur saat ini pada 14 soal uji yang dibekukan: **9 lulus, 5 gagal** (detail di `docs/hasil_uji_pertanyaan.md`).
+Tim TI memantau `/v1/telemetry` dan `logs/gateway_audit.jsonl` untuk melihat pemakaian memori proses, TTFT, latensi p50/p95, lonjakan status 401/429/503 per aplikasi, rasio jawaban "tidak tahu", serta peringatan sanitasi pada dokumen baru. Skrip `scripts/run_evaluation.py` wajib dijalankan ulang setiap kali dokumen atau model diganti. Pada 14 soal uji `held_out` yang dibekukan saat ini, skor jujurnya adalah **9 lulus dan 5 gagal** (penyebab utama: kalimat tunggal memo D04 berada di bawah ambang kemiripan `tau_dense` sehingga dijawab "tidak tahu", serta sitasi tunggal pada soal dua dokumen; rincian lengkap di `docs/hasil_uji_pertanyaan.md`).
 
 <!-- pagebreak -->
 
@@ -44,41 +40,41 @@ Untuk kantor konsultan 30 orang yang menangani dokumen klien yang bersifat rahas
 
 ## Apa manfaatnya
 
-- **Dokumen klien tidak keluar kantor.** Semua pemrosesan terjadi di satu komputer di jaringan sendiri; tidak ada data yang dikirim ke ChatGPT, Gemini, atau layanan awan lain.
-- **Jawaban bisa diperiksa.** Setiap jawaban menyebut berkas sumbernya dan statusnya (berlaku, dicabut, atau perlu ditinjau). Jika dokumen tidak memuat jawabannya, sistem mengatakan "tidak tahu" alih-alih mengarang.
-- **Angka laporan dihitung oleh program, bukan ditebak AI.** Capaian indikator dihitung dengan aturan tertulis dan selalu sama setiap kali dijalankan.
-- **Satu server untuk banyak aplikasi.** Asisten dokumen hanyalah aplikasi pertama; aplikasi lain (HR, keuangan) bisa memakai server yang sama dengan kunci akses masing-masing yang dapat dicabut kapan saja.
-- **Tidak ada biaya langganan per pengguna atau per pemakaian.** Model yang dipakai berlisensi bebas untuk penggunaan komersial.
+- **Dokumen klien tidak keluar kantor.** Semua pemrosesan berjalan di komputer milik kantor di jaringan sendiri; tidak ada isi dokumen yang dikirim ke ChatGPT, Gemini, atau layanan awan pihak ketiga.
+- **Jawaban selalu menyertakan rujukan.** Setiap jawaban menyebut berkas sumber beserta statusnya (berlaku, sudah dicabut, atau perlu ditinjau). Bila jawabannya tidak tertulis di dokumen, sistem mengatakan "tidak tahu" daripada mengarang.
+- **Angka laporan dihitung oleh program, bukan ditebak AI.** Capaian indikator dihitung memakai rumus program yang baku sehingga angkanya selalu konsisten setiap kali dijalankan.
+- **Satu server AI untuk berbagai aplikasi kantor.** Asisten dokumen hanyalah aplikasi pertama; sistem internal lain seperti HR atau keuangan dapat memakai server AI yang sama dengan kunci akses terpisah.
+- **Bebas biaya langganan bulanan per pengguna.** Model dan perangkat lunak yang dipakai menggunakan lisensi terbuka yang sah untuk bisnis komersial.
 
 ## Risiko yang perlu diketahui
 
-- **Jawaban tetap bisa keliru atau kurang lengkap.** Pada uji 14 soal, 5 jawaban belum sesuai harapan (misalnya menyebut satu sumber padahal seharusnya dua, atau menolak menjawab pertanyaan tentang memo pendek). Untuk keputusan penting, staf tetap harus membuka dokumen sumbernya.
-- **Kecepatan terbatas.** Di laptop uji, satu jawaban butuh sekitar 4 detik dan hanya 2 pertanyaan dilayani bersamaan; permintaan lain antre. Jika banyak staf bertanya bersamaan, diperlukan mesin yang lebih kuat.
-- **Kualitas bergantung pada dokumen.** Dokumen yang saling bertentangan atau belum dicatat statusnya akan menghasilkan jawaban yang membingungkan. Dokumen baru otomatis diberi label "perlu ditinjau" sampai disahkan.
-- **Satu titik kegagalan.** Prototipe ini berjalan di satu mesin tanpa cadangan; jika mesin mati, layanan berhenti.
+- Pada pengujian 14 pertanyaan, 5 jawaban belum sesuai harapan (misalnya hanya menyebut satu dokumen rujukan dari seharusnya dua, atau terlalu berhati-hati menjawab "tidak tahu" pada memo yang sangat pendek). Untuk keputusan penting, staf tetap wajib memeriksa dokumen aslinya.
+- Di komputer uji, satu jawaban membutuhkan waktu sekitar 4 detik dan hanya 2 pertanyaan yang diproses bersamaan, sedangkan pertanyaan berikutnya harus mengantre. Jika puluhan staf bertanya pada detik yang sama, diperlukan komputer server yang lebih kuat.
+- Mutu jawaban bergantung penuh pada kerapian dokumen sumber. Dokumen baru yang belum disahkan otomatis diberi tanda "perlu ditinjau" dan dikarantina dari pencarian umum sampai disetujui penanggung jawab.
+- Prototipe ini berjalan di satu mesin tanpa komputer cadangan, sehingga layanan akan berhenti sementara apabila mesin tersebut mati atau sedang dirawat.
 
 ## Perkiraan biaya dan jadwal (asumsi, perlu konfirmasi harga vendor)
 
-| Pos | Perkiraan |
+| Pos pengeluaran | Perkiraan |
 | :--- | :--- |
-| Mesin pilot: PC mini setara Ryzen 7 + iGPU Radeon 780M, RAM 32 GB | Rp 12–18 juta, sekali beli |
-| Jika dipakai rutin oleh 30 orang: workstation dengan GPU 16 GB | Rp 30–45 juta, sekali beli |
-| Lisensi model dan perangkat lunak | Rp 0 (Apache-2.0, MIT, open source) |
-| Listrik dan perawatan | kecil; kira-kira setara satu PC kantor yang menyala terus |
-| Waktu staf TI / konsultan | 2 minggu pilot, 4–6 minggu sampai siap dipakai seluruh kantor |
+| Mesin uji coba (pilot): PC mini prosesor modern dengan chip grafis bawaan, RAM 32 GB | Rp 12–18 juta, sekali beli |
+| Mesin operasional 30 orang: komputer workstation dengan kartu grafis khusus 16 GB | Rp 30–45 juta, sekali beli |
+| Biaya lisensi model AI dan perangkat lunak | Rp 0 (lisensi terbuka komersial: Apache-2.0 & MIT) |
+| Listrik dan perawatan rutin | Setara satu komputer meja kantor yang menyala terus |
+| Waktu kerja staf TI dan konsultan pendamping | 2 minggu uji coba, 4–6 minggu sampai siap dipakai satu kantor |
 
-Jadwal usulan: minggu 1–2 pasang di satu mesin dan uji oleh 3–5 orang; minggu 3–4 rapikan dokumen dan daftar status pedoman, tambah soal uji dari pertanyaan nyata; minggu 5–6 buka untuk seluruh kantor dengan pemantauan mingguan.
+Jadwal yang disarankan: minggu 1–2 pemasangan di satu mesin dan uji coba oleh 3–5 konsultan; minggu 3–4 perapian daftar pedoman aktif beserta penambahan soal uji dari kasus nyata; minggu 5–6 pembukaan akses ke seluruh 30 staf di jaringan kantor dengan evaluasi mingguan.
 
 ## Prasyarat dari kantor
 
-- Satu orang penanggung jawab dokumen yang menentukan pedoman mana yang berlaku dan mana yang dicabut.
-- Satu komputer khusus yang selalu menyala di jaringan kantor, dengan akses fisik terbatas.
-- Kumpulan 30–50 pertanyaan nyata dari staf beserta jawaban yang benar, untuk mengukur mutu sebelum dan sesudah setiap perubahan.
-- Kebijakan tertulis: AI adalah alat bantu pencarian, keputusan akhir tetap pada manusia.
+- Satu penanggung jawab dokumen yang berwenang menetapkan pedoman mana yang masih berlaku dan mana yang sudah dicabut.
+- Satu komputer khusus di ruang kantor dengan akses fisik terbatas yang terhubung ke jaringan lokal kantor.
+- Kumpulan 30–50 pertanyaan nyata dari pekerjaan sehari-hari beserta jawaban benarnya sebagai alat ukur mutu sistem.
+- Aturan kerja tertulis bahwa asisten AI hanyalah alat bantu cari rujukan, sedangkan keputusan akhir kepada klien tetap tanggung jawab konsultan.
 
 ## Yang tidak dijanjikan
 
-- Tidak menjamin jawaban 100% benar; hasil uji saat ini 9 dari 14 soal.
-- Tidak menggantikan konsultan atau pemeriksaan hukum atas dokumen.
-- Tidak secepat layanan AI awan berbayar, dan bukan asisten serba bisa: sistem hanya menjawab dari dokumen yang dimasukkan.
-- Belum mendukung berkas PDF/Word secara langsung, akses dari luar kantor, maupun pemisahan hak akses per pengguna; semua itu perlu tahap lanjutan.
+- Tidak menjamin jawaban 100% benar; capaian uji otomatis saat ini adalah 9 dari 14 soal.
+- Tidak menggantikan peran konsultan maupun peninjauan hukum atas kontrak dan dokumen klien.
+- Tidak secepat layanan AI awan berbayar, dan tidak bisa menjawab pengetahuan umum di luar dokumen kantor yang dimasukkan.
+- Belum membaca berkas PDF atau Word secara langsung, belum bisa diakses dari luar kantor, dan belum memisahkan hak akses dokumen per divisi; ketiganya memerlukan pengembangan tahap berikutnya.

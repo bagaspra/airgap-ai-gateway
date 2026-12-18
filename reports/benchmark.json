@@ -1,7 +1,7 @@
 {
   "provenance": {
-    "timestamp_utc": "2026-12-17T14:32:09.309848+00:00",
-    "git_commit": "0006df6",
+    "timestamp_utc": "2026-12-18T12:44:39.559393+00:00",
+    "git_commit": "51795f2",
     "llama_server_build": "b13413",
     "models": {
       "chat": {
@@ -35,54 +35,54 @@
     "cpu": {
       "variant": "cpu",
       "execution_mode": "cpu_ngl0_on_vulkan_binary",
-      "llama_chat_rss_mb": 3901.55,
-      "llama_embed_rss_mb": 862.38,
-      "total_rss_mb": 4763.93,
-      "ttft_p50_ms": 564.71,
-      "ttft_max_ms": 1021.24,
-      "latency_p50_ms": 9566.18,
-      "latency_max_ms": 10167.82,
-      "last_predicted_per_second": null,
-      "last_prompt_per_second": null,
+      "llama_chat_rss_mb": 3854.4,
+      "llama_embed_rss_mb": 838.6,
+      "total_rss_mb": 4693.0,
+      "ttft_p50_ms": 598.5,
+      "ttft_max_ms": 869.09,
+      "latency_p50_ms": 9609.0,
+      "latency_max_ms": 9676.72,
+      "last_predicted_per_second": 10.73,
+      "last_prompt_per_second": 10.66,
       "runs": [
         {
-          "ttft_ms": 1021.24,
-          "latency_ms": 6535.85
+          "ttft_ms": 869.09,
+          "latency_ms": 6604.17
         },
         {
-          "ttft_ms": 426.97,
-          "latency_ms": 9566.18
+          "ttft_ms": 431.94,
+          "latency_ms": 9676.72
         },
         {
-          "ttft_ms": 564.71,
-          "latency_ms": 10167.82
+          "ttft_ms": 598.5,
+          "latency_ms": 9609.0
         }
       ]
     },
     "vulkan": {
       "variant": "vulkan",
       "execution_mode": "vulkan",
-      "llama_chat_rss_mb": 2115.14,
-      "llama_embed_rss_mb": 837.03,
-      "total_rss_mb": 2952.17,
-      "ttft_p50_ms": 265.19,
-      "ttft_max_ms": 287.69,
-      "latency_p50_ms": 3808.54,
-      "latency_max_ms": 4730.56,
-      "last_predicted_per_second": null,
-      "last_prompt_per_second": null,
+      "llama_chat_rss_mb": 2037.02,
+      "llama_embed_rss_mb": 823.48,
+      "total_rss_mb": 2860.5,
+      "ttft_p50_ms": 265.72,
+      "ttft_max_ms": 267.67,
+      "latency_p50_ms": 3723.68,
+      "latency_max_ms": 4481.92,
+      "last_predicted_per_second": 22.63,
+      "last_prompt_per_second": 25.42,
       "runs": [
         {
-          "ttft_ms": 287.69,
-          "latency_ms": 3808.54
+          "ttft_ms": 267.67,
+          "latency_ms": 3303.52
         },
         {
-          "ttft_ms": 265.19,
-          "latency_ms": 4730.56
+          "ttft_ms": 240.0,
+          "latency_ms": 4481.92
         },
         {
-          "ttft_ms": 264.73,
-          "latency_ms": 3648.58
+          "ttft_ms": 265.72,
+          "latency_ms": 3723.68
         }
       ]
     }

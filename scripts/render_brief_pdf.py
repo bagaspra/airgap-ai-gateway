@@ -100,7 +100,7 @@ def _build_table(rows: list[str], width: float) -> Table:
     data = [[Paragraph(inline_markup(c), STYLES["cell_head"]) for c in header]]
     data += [[Paragraph(inline_markup(c), STYLES["cell"]) for c in row] for row in body]
     ncols = len(header)
-    first_col = width * (0.55 if ncols == 2 else 0.34)
+    first_col = width * (0.55 if ncols == 2 else (0.26 if ncols >= 5 else 0.34))
     rest = (width - first_col) / max(1, ncols - 1)
     table = Table(data, colWidths=[first_col] + [rest] * (ncols - 1), hAlign="LEFT")
     table.setStyle(
