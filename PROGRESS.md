@@ -1,30 +1,28 @@
 # Project Progress Log
 
-- **Last Updated:** 2026-12-18T21:58:00+08:00
-- **Current Objective:** Phase 2 Enhancement Harness (`F14`–`F17`) registered and validated (`WIP=0`, `F01`–`F13` `passing`, `F14`–`F17` `not_started`). Waiting for user confirmation before activating `F14`.
+- **Last Updated:** 2026-12-18T22:20:00+08:00
+- **Current Objective:** Complete pre-`F14` harness baseline (`make regress` across `F01`–`F13` + `reports/evaluation_v1_head.json` archived at `9/14` `64.29%`), then execute `F14` -> `F15` -> `F16` -> `F17` -> `F18` sequentially under `WIP=1`.
 
 ## Current State
-- **Last commit:** pending harness planning commit on top of `fa084cb` | `clean-state-check.sh`: verified
-- **Active Feature:** None (`WIP=0`, `F01`–`F13` are `passing`, `F14`–`F17` are `not_started`)
-- **Test Status:** `70 passed` across unit & live E2E suites + `9/9` `manage.py demo-check` scenarios | `VCR = 13/13` (`1.00`)
+- **Last commit:** `8793c63` (refining pre-`F14` harness & baseline checkpoint) | `clean-state-check.sh`: verified
+- **Active Feature:** None (`WIP=0`, `F01`–`F13` are `passing`, `F14`–`F18` are `not_started`)
+- **Test Status:** `70 passed` across unit & live E2E suites + `9/9` `manage.py demo-check` + `evaluation_v1_head.json` (`9/14`, `64.29%`) | `VCR = 13/13` (`1.00`)
 
 ## In Progress
-- Nothing active (`WIP=0`). `F14`–`F17` scoped and ready.
+- Running non-mutating `make regress` (`bash scripts/regress.sh`) across `F01`–`F13` before activating `F14`.
 
 ## What Changed Recently
-- **Phase 2 Harness Preparation (`F14`–`F17` & `ADR-009`..`ADR-011`)**:
-  - Registered `F14` (Contextual Short-Document Chunking & Multi-Source RAG Grounding), `F15` (Offline PDF & DOCX Document Ingestion), `F16` (30-User Concurrent Load & Queue Saturation Benchmark), and `F17` (Guarded SSE Answer Streaming, Playwright Browser Verification & Final Docs Sync) in `feature_list.json` (`state="not_started"`, 3-layer verification each).
-  - Documented `ADR-009`, `ADR-010`, and `ADR-011` in `DECISIONS.md` and synced `docs/architecture.md` and `docs/quality-document.md`.
-- **Previous Milestones**:
-  - Remediated all 10 security & bug audit findings (`BUG-01`–`BUG-10`) with regression suite `tests/test_security_audit_fixes.py` (`70 passed`).
-  - Resolved all 5 audit items on the 2-page brief PDF (`page scales: [1.0, 1.0]`) and populated real CPU/Vulkan `tok/s` in `reports/benchmark.json`.
+- **Pre-`F14` Critique Remediation & Harness Hardening (`ADR-009`..`ADR-013`, `F14`–`F18`)**:
+  - Added non-mutating `scripts/regress.sh` (`make regress`) to re-verify all `passing` features after security/UI remediations without editing `feature_list.json`.
+  - Archived verbatim `0006df6` evaluation as `reports/evaluation_v1_0006df6.json` and executed fresh `HEAD` baseline `reports/evaluation_v1_head.json` (`9/14`, `64.29%`, `0` item drift vs `0006df6`).
+  - Split and refined Phase 2 into 5 focused features (`F14` Playwright Offline Console Verification, `F15` Prompt Heading Context + Explicit `perlu_review` Controls + Anti-Overfitting `v1`/`v2` Evaluation, `F16` Stage-Progress Guarded SSE, `F17` Multi-Key Office Arrival & Burst Invariant Benchmark, `F18` Safe Offline PDF/DOCX `var/inbox/` Ingestion).
 
 ## Verification Evidence
-- `python scripts/feature_state.py validate`: `17 features tracked, passing=13, active=[]`.
-- `bash scripts/check-arch.sh`: PASSED (`8` rules, `0` violations).
+- `python scripts/feature_state.py validate`: `18 features tracked, passing=13, active=[]`.
+- `reports/evaluation_v1_head.json`: `9/14` (`64.29%`), confirming `BUG-01..10` caused zero evaluation drift.
 
 ## Blockers
 - None.
 
 ## Next Steps
-- **Recommended Next Step:** Upon user go-ahead, run `bash scripts/activate-feature.sh F14` and implement `F14` under `WIP=1`.
+- **Recommended Next Step:** Run `bash scripts/regress.sh`, commit pre-`F14` harness baseline, then activate `F14` (`bash scripts/activate-feature.sh F14`).

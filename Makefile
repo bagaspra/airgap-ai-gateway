@@ -1,4 +1,4 @@
-.PHONY: setup dev check test e2e check-arch vcr activate-feature verify-feature session-start session-end clean-check
+.PHONY: setup dev check test e2e check-arch vcr activate-feature verify-feature regress session-start session-end clean-check
 
 PY ?= python
 
@@ -28,6 +28,9 @@ activate-feature:
 
 verify-feature:
 	bash scripts/verify-feature.sh $(F)
+
+regress:
+	bash scripts/regress.sh $(F)
 
 session-start:
 	bash scripts/session-trace.sh start "$(NOTE)"

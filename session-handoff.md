@@ -1,23 +1,24 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-18T21:58:00+08:00
-- **Current Objective:** Phase 2 features `F14`–`F17` registered in `feature_list.json` (`state="not_started"`, `WIP=0`) with `ADR-009`..`ADR-011` in `DECISIONS.md`. Ready to activate `F14` when instructed.
+- **Last Updated:** 2026-12-18T22:20:00+08:00
+- **Current Objective:** Verify `F01`–`F13` via non-mutating `make regress`, commit the pre-`F14` baseline checkpoint, and implement `F14`–`F18` sequentially under `WIP=1`.
 
 ## Completed This Session
-- Scoped and registered `F14`, `F15`, `F16`, and `F17` in `feature_list.json` with explicit dependencies and 3-layer verification gates.
-- Recorded `ADR-009` (heading-contextualized chunking without `held_out` leakage), `ADR-010` (offline PDF/DOCX ingestion with `perlu_review` quarantine), and `ADR-011` (two-phase guarded SSE streaming + 30-user load benchmark + Playwright browser E2E) in `DECISIONS.md`.
-- Synced `docs/architecture.md`, `docs/quality-document.md`, and `PROGRESS.md`.
+- Added `scripts/regress.sh` (`make regress`) and auto-discovered cached `impeccable.exe` binary in `scripts/verify-feature.sh`.
+- Extended `scripts/run_evaluation.py` with `--questions`, `--output-json`, `--output-md`, and `--no-markdown`.
+- Archived `reports/evaluation_v1_0006df6.json` (`9/14`, `64.29%`) and captured fresh `HEAD` baseline `reports/evaluation_v1_head.json` (`9/14`, `64.29%`).
+- Updated `feature_list.json` (`F14`–`F18`), `DECISIONS.md` (`ADR-009`..`ADR-013`), `docs/architecture.md`, and `docs/quality-document.md` addressing all 8 critique points.
 
 ## Files Modified
-- `feature_list.json`, `DECISIONS.md`, `docs/architecture.md`, `docs/quality-document.md`, `PROGRESS.md`, `session-handoff.md`
+- `Makefile`, `scripts/regress.sh`, `scripts/verify-feature.sh`, `scripts/run_evaluation.py`, `reports/evaluation_v1_0006df6.json`, `reports/evaluation_v1_head.json`, `feature_list.json`, `DECISIONS.md`, `docs/architecture.md`, `docs/quality-document.md`, `PROGRESS.md`, `session-handoff.md`
 
 ## Verification Evidence
-- `python scripts/feature_state.py validate` -> `OK: 17 features tracked, passing=13, active=[]`.
-- `bash scripts/check-arch.sh` -> `PASSED (8 rules verified, 0 violations)`.
+- `python scripts/feature_state.py validate` -> `OK: 18 features tracked, passing=13, active=[]`.
+- `reports/evaluation_v1_head.json` -> `9/14` (`64.29%`), identical per-item pass/fail to `0006df6`.
 
 ## Blockers
 - None.
 
 ## Next Session / Recommended Next Step
-1. Activate `F14`: `bash scripts/activate-feature.sh F14`.
-2. Execute `F14` -> `F15` -> `F16` -> `F17` sequentially under `WIP=1`.
+1. Complete `bash scripts/regress.sh` across `F01`–`F13` and commit pre-`F14` baseline.
+2. Execute `F14` -> `F15` -> `F16` -> `F17` -> `F18` sequentially under `WIP=1`.

@@ -8,6 +8,7 @@ honestly to `reports/evaluation.json` and `docs/hasil_uji_pertanyaan.md`.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -157,13 +158,16 @@ def render_evaluation_markdown(report: dict[str, Any]) -> str:
 def run_held_out_evaluation(
     *,
     root: Path = PROJECT_ROOT,
+    questions_path: Path | None = None,
     output_json: Path | None = None,
     output_md: Path | None = None,
+    write_markdown: bool = True,
 ) -> dict[str, Any]:
-    """Run all `held_out` questions in `eval/questions.yaml` against the live offline stack."""
+    """Run all `held_out` questions in `questions_path` against the live offline stack."""
     settings = load_app_settings()
     assets = load_assets_config()
-    questions_data = yaml.safe_load((root / "eval" / "questions.yaml").read_text(encoding="utf-8"))
+    q_file = questions_path or (root / "eval" / "questions.yaml")
+    questions_data = yaml.safe_load(q_file.read_text(encoding="utf-8"))
     held_out_items: list[dict[str, Any]] = list(questions_data["held_out"])
     calibration_data = json.loads(
         (root / "reports" / "retrieval_calibration.json").read_text(encoding="utf-8")
@@ -256,14 +260,56 @@ def run_held_out_evaluation(
     tmp_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp_json, target_json)
 
-    target_md = output_md or (root / "docs" / "hasil_uji_pertanyaan.md")
-    target_md.parent.mkdir(parents=True, exist_ok=True)
-    tmp_md = target_md.with_suffix(f"{target_md.suffix}.tmp.{os.getpid()}")
-    tmp_md.write_text(render_evaluation_markdown(report), encoding="utf-8")
-    os.replace(tmp_md, target_md)
-    print(f"[eval] Wrote {target_json} and {target_md} ({passed_count}/{total_count})", flush=True)
+    if write_markdown:
+        target_md = output_md or (root / "docs" / "hasil_uji_pertanyaan.md")
+        target_md.parent.mkdir(parents=True, exist_ok=True)
+        tmp_md = target_md.with_suffix(f"{target_md.suffix}.tmp.{os.getpid()}")
+        tmp_md.write_text(render_evaluation_markdown(report), encoding="utf-8")
+        os.replace(tmp_md, target_md)
+        print(
+            f"[eval] Wrote {target_json} and {target_md} ({passed_count}/{total_count})",
+            flush=True,
+        )
+    else:
+        print(f"[eval] Wrote {target_json} ({passed_count}/{total_count})", flush=True)
     return report
 
 
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run frozen held-out evaluation against the live offline stack."
+    )
+    parser.add_argument(
+        "--questions",
+        type=Path,
+        default=None,
+        help="Path to evaluation YAML file (defaults to eval/questions.yaml).",
+    )
+    parser.add_argument(
+        "--output-json",
+        type=Path,
+        default=None,
+        help="Path to write JSON evaluation report (defaults to reports/evaluation.json).",
+    )
+    parser.add_argument(
+        "--output-md",
+        type=Path,
+        default=None,
+        help="Path to write Markdown summary (defaults to docs/hasil_uji_pertanyaan.md).",
+    )
+    parser.add_argument(
+        "--no-markdown",
+        action="store_true",
+        help="Write only the JSON report without overwriting Markdown output.",
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    run_held_out_evaluation()
+    cli_args = _parse_args()
+    run_held_out_evaluation(
+        questions_path=cli_args.questions,
+        output_json=cli_args.output_json,
+        output_md=cli_args.output_md,
+        write_markdown=not cli_args.no_markdown,
+    )

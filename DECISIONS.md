@@ -55,22 +55,42 @@ Dokumen ini mencatat keputusan arsitektur utama beserta alasan teknis dan konsek
   - Aturan state machine dipindah ke `scripts/feature_state.py` (validasi skema, `activate`, `check-verifiable`, `mark-passing`), dipakai oleh `activate-feature.sh`, `verify-feature.sh`, dan `clean-state-check.sh`. Layer memakai `$PY` yang diekspor gerbang dan menyertakan `ruff check` di Layer 1.
 - **Alasan:** Status `passing` harus berarti perilaku runtime nyata sudah terbukti, bukan sekadar mock lulus; aturan WIP=1 dan "no skipping states" di `AGENTS.md` kini ditegakkan otomatis, dan evidence mencatat dengan jujur apakah pengujian dilakukan pada tree bersih atau perubahan yang belum di-commit.
 
-## ADR-009: Perbaikan Chunking Berkonteks Heading Tanpa Kebocoran Set Evaluasi `held_out` (`F14`)
+## ADR-009: Non-Mutating Regression Sweep (`make regress`) & Verifikasi Browser Playwright (`F14`)
 - **Status:** Accepted (2026-12-18)
-- **Konteks:** Pada evaluasi `F12`, memo pendek satu kalimat seperti `D04_memo.md` (*"Pengumpulan bukti paling lambat akhir triwulan."*) kehilangan konteks judul dokumen (`# D04 Memo koordinasi`) saat dipecah menjadi chunk terpisah, sehingga skor `bge-m3` jatuh di bawah ambang `tau_dense` (`HELD-07`/`HELD-08`), dan pertanyaan multi-pedoman (`HELD-01`/`HELD-06`) terkadang hanya mengutip satu sumber.
-- **Keputusan:** Memperbaiki representasi chunk secara arsitektural (menyertakan heading/judul dokumen ke `embed_text` dan token BM25 pada chunk pendek, serta memperjelas aturan sitasi multi-dokumen di `prompting.py`), lalu menjalankan kalibrasi ulang **hanya** terhadap 6 soal `calibration` (`held_out_touched: false`) sebelum mengevaluasi 14 soal `held_out`. Berkas asli di `data/` tetap tidak boleh disentuh (`data/SHA256SUMS`).
-- **Alasan:** Menyelesaikan akar masalah retrieval pada memo pendek secara prinsipil tanpa melanggar integritas pemisahan *calibration vs held-out*.
-
-## ADR-010: Ekstraksi Teks Offline `.pdf` & `.docx` dengan Karantina `perlu_review` (`F15`)
-- **Status:** Accepted (2026-12-18)
-- **Konteks:** Kantor konsultan 30 orang di dunia nyata sering menerima surat edaran atau pedoman baru dalam format `.pdf` dan `.docx`, bukan hanya `.md`/`.txt`.
-- **Keputusan:** Menambahkan modul `src/assistant/parsers.py` menggunakan pustaka Python murni terpin (`pypdf` dan `python-docx`) dengan batas ukuran berkas, tanpa eksekusi makro/referensi eksternal, melewati seluruh pipeline `sanitizer.py` + `xml_escape`, dan otomatis diberi status `perlu_review` (dikarantina dari pencarian umum `include_review=False` sampai disetujui di `config/documents_manifest.yaml`).
-- **Alasan:** Memperluas kemampuan demo wawancara saat penguji menambahkan dokumen PDF/Word baru secara offline tanpa membuka celah *prompt injection* atau DoS memori.
-
-## ADR-011: Two-Phase Guarded SSE Streaming, Uji Beban 30 Pengguna, & Verifikasi Browser Playwright (`F16`–`F17`)
-- **Status:** Accepted (2026-12-18)
-- **Konteks:** (1) Klaim kapasitas untuk kantor 30 orang memerlukan bukti uji beban konkuren nyata (`reports/load_test.json`), bukan sekadar estimasi teoritis. (2) Menambahkan SSE streaming di UI `:8001` tidak boleh melompati validasi `guard.py` (jangan sampai sitasi palsu atau angka halusinasi terlanjur dianggap sah oleh pengguna). (3) UI yang telah dirombak perlu diverifikasi di mesin browser Chromium sungguhan secara offline.
+- **Konteks:** Perbaikan pasca-`passing` (`fix(F01..F05)`, `fix(security) BUG-01..10`, dan perombakan UI) mengubah kode di atas commit yang direkam pada field `evidence` lama. Selain itu, pemeriksaan UI sebelumnya baru memakai `TestClient` dan regex `impeccable detect`, belum mengeksekusi bundel JS/CSS di mesin browser nyata.
 - **Keputusan:**
-  - `F16`: Membuat `scripts/load_test.py` untuk menguji 30 permintaan konkuren campuran terhadap stack aktif, memverifikasi antrean terbatas (`429 + Retry-After`) dan pelepasan slot kembali ke `0`.
-  - `F17`: Menambahkan `POST /api/ask/stream` dengan protokol *two-phase guarded SSE* (`stage`/`draft` → event akhir `final` yang sudah diverifikasi `guard.py` dan mengganti draf menjadi `"tidak tahu"` bila gagal validasi), mempertahankan `POST /api/ask` non-streaming untuk CLI/evaluasi, serta menambahkan tes E2E Playwright headless (`0` console error, `0` request jaringan eksternal).
-- **Alasan:** Menghadirkan responsivitas streaming kelas produksi di UI tanpa mengorbankan jaminan deterministik `guard.py` maupun disiplin 100% *air-gapped*.
+  - Menambahkan `scripts/regress.sh` (`make regress`) yang mengeksekusi ulang seluruh layer dari setiap fitur `passing` di `HEAD` saat ini tanpa memodifikasi `feature_list.json`.
+  - Memisahkan verifikasi **Playwright Chromium headless** menjadi fitur mandiri `F14` (dengan opsi `setup_assets.py --with-browser` saat online) yang mengintersepsi seluruh request jaringan browser untuk membuktikan `0` request non-loopback dan `0` `console.error`/`pageerror`.
+- **Alasan:** Menjaga kejujuran rekaman `evidence` historis sekaligus menjamin tidak ada regresi lintas fitur sebelum penambahan fitur baru.
+
+## ADR-010: Protokol Anti-Overfitting `v1`/`v2`, Konteks Heading `<dokumen_sumber>`, & Alur Persetujuan `perlu_review` (`F15`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:**
+  1. Inspeksi langsung atas `reports/evaluation_v1_0006df6.json` dan baseline ulang di `HEAD` (`reports/evaluation_v1_head.json`, skor identik `9/14 = 64.29%`) menunjukkan:
+     - `HELD-01`, `HELD-02`, dan `HELD-06` sebenarnya sudah dijawab **benar secara faktual** oleh model (`85%` dari `D02`, `"belum ada data, bukan nol; pembagi nol tidak valid"`, dan `"D01 dicabut oleh D02"`), tetapi gagal pada aturan pencocokan kaku `eval/questions.yaml` (`expected_sources` ganda dan `forbidden_keywords: ["nol"]` yang ikut memblokir kalimat asli `D02`).
+     - `HELD-07` dan `HELD-08` **bukan** ditolak oleh `tau_dense` (`actual_llm_called: true`, `guard_action: "model_abstained"`): `retrieval.py` sudah menyertakan `current_heading` pada `embed_text`, tetapi `prompting.py` (`format_source_chunk_xml`) belum menyertakan `chunk.heading` (`"D04 Memo koordinasi"`) di dalam blok `<dokumen_sumber>`, sehingga LLM tidak melihat judul memo saat ditanya *"menurut memo koordinasi"*.
+  2. Karena `held_out` v1 sudah diinspeksi untuk diagnosis, menimpa `reports/evaluation.json` begitu saja akan menciptakan bias *test-set leakage*.
+  3. Mengubah default `include_review=False` (`BUG-02`) mengamankan kueri umum dari dokumen liar, tetapi membutuhkan mekanisme eksplisit saat demo ketika penguji menambahkan dokumen baru dan ingin langsung mengujinya.
+- **Keputusan:**
+  - Mengarsipkan permanen `reports/evaluation_v1_0006df6.json` dan `reports/evaluation_v1_head.json` tanpa pernah menimpanya; membekukan `eval/questions_v2.yaml` (`calibration_v2` yang mencakup memo pendek, pencabutan, dan multi-sumber + `held_out_v2` baru yang disjoin) **sebelum** mengubah prompt/kode, lalu melaporkan hasil diagnostik v1 dan generalisasi `held_out_v2` secara berdampingan.
+  - Menyertakan atribut/baris judul `chunk.heading` di dalam `<dokumen_sumber>` pada `prompting.py`.
+  - Menyediakan dua kontrol operator untuk dokumen `perlu_review`: perintah `python manage.py approve <DOC_ID>` untuk mengesahkan ke manifest, serta toggle opt-in `include_review` di UI `:8001` dengan peringatan tegas `BELUM DISAHKAN`.
+- **Alasan:** Menjaga integritas ilmiah evaluasi sesuai perintah soal (*"laporkan hasilnya apa adanya"*) sekaligus memastikan alur demo dokumen baru berjalan mulus dan aman.
+
+## ADR-011: Stage-Progress Guarded SSE Tanpa *Draft Retraction* (`F16`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:** Output `Qwen3-4B` dikunci dengan `response_format` JSON schema (`{"tahu", "jawaban", "sumber"}`). Men-stream potongan token draf ke layar pengguna sebelum `guard.py` selesai memvalidasi sitasi dan angka—lalu menarik/menggantinya menjadi `"tidak tahu"`—berisiko menampilkan angka halusinasi sesaat di layar dan memaparkan fragmen JSON mentah.
+- **Keputusan:** `POST /api/ask/stream` hanya men-stream **event tahapan pipeline secara real-time** beserta durasi per tahap (`governance_filter` → `hybrid_retrieval` → `llm_generation` / `calculator_route` → `citation_number_guard` → `final`), dan hanya mengirimkan teks jawaban setelah lolos `guard.py` pada event `final`. Endpoint `POST /api/ask` non-streaming tetap dipertahankan.
+- **Alasan:** Memberikan umpan balik progres yang responsif dan transparan saat demo tanpa pernah membocorkan satu karakter pun yang belum terverifikasi `guard.py`.
+
+## ADR-012: Model Beban Laju Kedatangan Multi-Aplikasi vs Invarian Saturasi Burst (`F17`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:** Menembakkan 30 request pada milidetik yang sama menggunakan 1 API key hanya memicu *token-bucket rate limit* per kunci, bukan merepresentasikan perilaku kantor 30 orang.
+- **Keputusan:** Membedakan kode alasan `429` di Gateway (`error.code`: `rate_limit_exceeded` vs `queue_full` / `embed_queue_full`), lalu menguji dua skenario terpisah di `scripts/load_test.json`/`scripts/load_test.py`: (1) simulasi laju kedatangan bertahap (*seeded Poisson*) memakai beberapa kunci aplikasi kantor berbeda untuk mengukur waktu tunggu antrean & p50/p95, dan (2) uji *burst* konkuren untuk memverifikasi invarian (`0` HTTP `5xx`, header `Retry-After` + kode alasan `429`, akurasi `Decimal` kalkulator, serta `in_flight == 0` dan `queued == 0` setelah selesai), disertai catatan eksplisit bahwa angka diukur pada laptop demo (`Radeon 780M`, `-np 2`).
+- **Alasan:** Menghasilkan metrik kapasitas yang jujur, bermakna secara operasional, dan bebas tes *flaky*.
+
+## ADR-013: Ingesti Offline `.pdf` & `.docx` Melalui `var/inbox/` dengan Pertahanan Zip-Bomb & Deteksi PDF Scan (`F18`)
+- **Status:** Accepted (2026-12-18)
+- **Konteks:** Berkas `.docx` adalah arsip ZIP yang rentan terhadap *zip bomb*, sedangkan PDF hasil pindaian (*scanned image*) tidak memiliki lapisan teks sementara OCR offline tidak dipasang. Selain itu, direktori `data/` asli tidak boleh dimodifikasi (`data/SHA256SUMS`).
+- **Keputusan:** Membaca dokumen tambahan dari folder overlay `var/inbox/` (gitignored) menggunakan `src/assistant/parsers.py` (`pypdf` + `python-docx`) dengan batas ukuran berkas terkompresi, pemeriksaan total `ZipInfo.file_size` & jumlah entri *sebelum* ekstraksi `.docx`, batas jumlah halaman & waktu baca PDF, pelaporan status eksplisit `"tidak_ada_teks_ekstrak"` untuk PDF hasil scan (tidak diam-diam mengindeks teks kosong), sanitasi penuh lewat `sanitizer.py`, serta status awal `perlu_review`.
+- **Alasan:** Mendukung format dokumen kantor nyata secara offline dengan pagar keamanan terukur tanpa menyentuh paket data soal.

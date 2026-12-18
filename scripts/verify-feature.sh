@@ -26,6 +26,17 @@ fi
 # Layer commands in feature_list.json reference $PY so they use the project interpreter.
 export PY
 
+# Auto-discover cached impeccable engine binary on Windows/POSIX if IMPECCABLE_BIN is unset.
+if [[ -z "${IMPECCABLE_BIN:-}" ]] && ! command -v impeccable >/dev/null 2>&1; then
+  for candidate in "$HOME"/.impeccable/bin/*/impeccable.exe "$HOME"/.impeccable/bin/*/impeccable; do
+    if [[ -x "$candidate" ]]; then
+      IMPECCABLE_BIN="$candidate"
+      export IMPECCABLE_BIN
+      break
+    fi
+  done
+fi
+
 "$PY" scripts/feature_state.py check-verifiable "$FEATURE_ID"
 
 run_layer() {
@@ -35,7 +46,7 @@ run_layer() {
   local repair="$4"
   echo "-- Running [$idx] $label"
   echo "   Command: $cmd"
-  if bash -c "$cmd"; then
+  if bash -c "$cmd" </dev/null; then
     echo "   [PASS] $label"
   else
     echo ""
