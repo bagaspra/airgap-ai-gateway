@@ -21,10 +21,8 @@ node_modules/
 
 # Secrets & machine-local configs
 .env
-.impeccable/config.local.json
-.impeccable/questions/
-.impeccable/mocks/
-.impeccable/review/
+.claude/
+.impeccable/
 
 # Harness runtime session traces (directory tracked via .gitkeep)
 .harness/traces/traces.jsonl
