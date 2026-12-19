@@ -66,9 +66,10 @@ curl.exe http://127.0.0.1:8099/                 # selalu tepat 5 entri
 ### 4. Uji dan evaluasi
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -q           # 58+ tes; tes e2e menyalakan model sungguhan
+.venv\Scripts\python.exe -m pytest -q                # 90 tes (unit, browser Playwright & E2E model sungguhan)
 .venv\Scripts\python.exe scripts/run_evaluation.py   # 14 soal held-out -> docs/hasil_uji_pertanyaan.md
 .venv\Scripts\python.exe scripts/benchmark.py        # CPU vs Vulkan -> reports/benchmark.json
+.venv\Scripts\python.exe scripts/load_test.py        # uji beban Poisson multi-key & burst -> reports/load_test.json
 .venv\Scripts\python.exe scripts/render_brief_pdf.py # markdown -> PDF tepat 2 halaman
 ```
 
@@ -85,6 +86,8 @@ Browser ──▶ Asisten Dokumen :8001 ──HTTP + key app_dokumen──▶ :8
 
 - **Model:** Qwen3-4B-Instruct-2507 Q4_K_M (Apache-2.0) dan bge-m3 Q8_0 (MIT) di llama.cpp b13413. Alasan dan pembanding ada di [DECISIONS.md](DECISIONS.md) (ADR-001).
 - **Hasil terukur (Vulkan):** RSS chat ~2,04 GB + embed ~0,82 GB (~2,86 GB total), TTFT p50 266 ms, ~22,6 token/detik. Mode CPU: RSS ~4,69 GB, TTFT p50 599 ms, ~10,7 token/detik.
+- **Evaluasi & uji beban:** `held_out_v2` (14 soal disjoin baru) lulus **12/14** (`85,71%`; naik dari baseline `v1` 9/14, rincian jujur di [docs/hasil_uji_pertanyaan.md](docs/hasil_uji_pertanyaan.md)). Uji beban multi-key (`scripts/load_test.py`, simulasi kedatangan Poisson 5 aplikasi + saturasi burst) mencatat `0` error `5xx`, kode `429` eksplisit (`rate_limit_exceeded`, `queue_full`, `embed_queue_full`), dan antrean terkuras kembali ke `0` ([reports/load_test.json](reports/load_test.json)).
+- **Format dokumen & UI offline:** mendukung `.md`, `.txt`, `.pdf` (teks), dan `.docx` melalui folder overlay `var/inbox/` dengan proteksi zip-bomb `.docx`, batas halaman PDF, dan deteksi eksplisit `tidak_ada_teks_ekstrak` untuk PDF hasil scan (`data/` tetap utuh). UI `:8001` memakai stage-progress guarded SSE (`POST /api/ask/stream`) tanpa membocorkan draf sebelum `guard.py`, dan telah diverifikasi dengan Chromium headless (Playwright) untuk memastikan `0` request keluar dan `0` error konsol.
 - **Batas modul** ditegakkan otomatis oleh `scripts/check-arch.sh` (mis. `:8001` tidak boleh mengimpor gateway atau memanggil `:8081` langsung; `calculator.py` tidak boleh mengimpor HTTP/LLM).
 
 ## Asumsi
@@ -112,24 +115,22 @@ Saya siap menjelaskan setiap bagian saat wawancara.
 
 ## Yang belum sempat / keterbatasan yang diketahui
 
-- **Hasil evaluasi jujur (`v1` dan `v2`):** pada bank soal `v1` (`0006df6` dan `HEAD`), **5 dari 14** soal gagal (skor **9/14** / `64,29%`) dan **10/14** pada uji diagnostik pasca-perbaikan konteks judul `<dokumen_sumber>`. Pada bank soal generalisasi baru `eval/questions_v2.yaml` (`calibration_v2` `8/8`, `held_out_v2` disjoin), skornya adalah **12/14** (`85,71%`, gagal pada `HELD2-02` dan `HELD2-06`; [detail](docs/hasil_uji_pertanyaan.md)).
-- **Format dokumen:** mendukung `.md`, `.txt`, `.pdf` (teks), dan `.docx` melalui folder overlay `var/inbox/` tanpa menyentuh `data/dokumen/` (`data/SHA256SUMS` tetap utuh). `.docx` dilindungi batas ukuran terdekompresi dan jumlah entry (anti zip-bomb), `.pdf` dibatasi jumlah halaman serta waktu ekstrak, dan PDF hasil scan tanpa lapisan teks ditandai eksplisit sebagai `tidak_ada_teks_ekstrak` karena OCR offline belum tersedia.
-- **Kecepatan & skala:** 2 slot paralel (`-np 2`); permintaan ke-3 dan seterusnya antre (`429` dengan kode alasan `rate_limit_exceeded`, `queue_full`, atau `embed_queue_full`). Sudah diuji beban via `scripts/load_test.py` (simulasi kedatangan Poisson multi-key untuk 30 staf + uji saturasi burst dengan `0` error `5xx` dan antrean terkuras ke `0` pada laptop demo Radeon 780M; hasil di `reports/load_test.json`).
-- **Benchmark CPU** memakai biner Vulkan dengan `-ngl 0` (biner CPU murni belum diunduh, walaupun arsipnya sudah terpin di `config/assets.yaml`).
-- **Keamanan lanjutan:** belum ada TLS, login per pengguna di UI `:8001`, atau rotasi kunci otomatis; semua port hanya `127.0.0.1`.
-- **UI:** alur tanya-jawab memakai stage-progress guarded SSE (`POST /api/ask/stream`) yang menampilkan progres dan durasi tiap tahapan tanpa membocorkan draf JSON mentah sebelum `guard.py` selesai; ketiga ruang kerja konsol dan navigasi mobile sudah diuji otomatis memakai Playwright (Chromium headless) dengan intersepsi jaringan ketat (`0` request non-loopback dan `0` error konsol).
-- **Ketersediaan:** satu mesin, tanpa cadangan atau pemantauan alarm.
+- **Akurasi evaluasi belum 100%:** pada set uji generalisasi `held_out_v2`, masih ada **2 dari 14** soal yang gagal (`HELD2-02` dan `HELD2-06`), membaik dari **5 dari 14** soal gagal pada baseline `v1` (`0006df6` dan `HEAD`). Seluruh hasil lulus maupun gagal dilaporkan apa adanya di [docs/hasil_uji_pertanyaan.md](docs/hasil_uji_pertanyaan.md).
+- **OCR untuk PDF hasil scan:** berkas PDF gambar tanpa lapisan teks ditandai eksplisit sebagai `tidak_ada_teks_ekstrak` (tidak diindeks diam-diam), karena mesin OCR offline belum dipasang.
+- **Biner CPU murni:** benchmark mode CPU masih memakai biner Vulkan dengan flag `-ngl 0` (arsip biner CPU murni sudah terpin di `config/assets.yaml`, namun belum diunduh).
+- **Kapasitas mesin demo:** antrean dan uji beban diukur pada satu laptop demo Radeon 780M dengan 2 slot paralel (`-np 2`); untuk pemakaian operasional 30 staf bersamaan tetap dibutuhkan workstation/GPU sesuai estimasi pada dokumen 2 halaman.
+- **Keamanan lanjutan & ketersediaan:** belum ada TLS/HTTPS LAN, login per pengguna atau pemisahan hak akses dokumen per divisi di UI `:8001`, rotasi API key otomatis, maupun mesin cadangan/pemantauan alarm; semua port saat ini hanya mengikat `127.0.0.1`.
 
 ## Struktur repositori
 
 ```text
-manage.py                 orkestrator start/stop/status/demo-check/sync
+manage.py                 orkestrator start/stop/status/demo-check/sync/approve
 src/gateway/              Server AI Pribadi :8000 (auth, limiter, telemetri, audit)
-src/assistant/            Asisten Dokumen :8001 (governance, retrieval, guard, calculator, outbox, app)
+src/assistant/            Asisten Dokumen :8001 (parsers, governance, retrieval, guard, calculator, outbox, app)
 src/common/               konfigurasi, hash API key, logging aman
 frontend/                 sumber UI (Vite + React + Tailwind); build → src/assistant/static/
 config/                   api_keys (hash saja), manifest dokumen, aturan indikator, aset terpin
-eval/questions.yaml       6 soal kalibrasi + 14 soal held-out (dibekukan sebelum retrieval)
-scripts/                  setup aset, kunci, benchmark, evaluasi, render PDF, harness
-tests/                    tes unit + tests/e2e dengan proses sungguhan
+eval/                     questions.yaml (v1) & questions_v2.yaml (v2 disjoin, dibekukan sebelum perubahan)
+scripts/                  setup aset, kunci, benchmark, load_test, evaluasi, render PDF, harness
+tests/                    90 tes unit, Playwright browser & tests/e2e dengan proses sungguhan
 ```
